@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+*.egg
+*.whl
+
+# Virtual environment
+.venv/
+venv/
+env/
+
+# Runtime / temp files
+uploads/
+models/
+
+# Environment variables
+.env
+.env.*
+
+# Testing / coverage
+.hypothesis/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Kiro IDE
+.kiro/
+
+# OS
+.DS_Store
+Thumbs.db

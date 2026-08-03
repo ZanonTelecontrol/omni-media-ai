@@ -1,0 +1,18 @@
+from fastapi.responses import JSONResponse
+
+
+def error_response(status_code: int, message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content={"success": False, "erro": message},
+    )
+
+
+# Mensagens padronizadas
+MSG_FIELD_MISSING    = "Campo 'audio' ausente ou inválido."
+MSG_FORMAT_INVALID   = "Formato de arquivo não suportado. Formatos aceitos: mp3, wav, ogg, m4a, flac."
+MSG_TOO_LARGE        = "Arquivo muito grande. Tamanho máximo permitido: 100 MB."
+MSG_DISK_FULL        = "Espaço insuficiente para processar o arquivo."
+MSG_AUDIO_CORRUPT    = "O arquivo de áudio não pôde ser decodificado. Verifique se o arquivo não está corrompido."
+MSG_SERVICE_UNAVAIL  = "Serviço de transcrição indisponível. Tente novamente em instantes."
+MSG_INTERNAL_ERROR   = "Erro interno ao processar o áudio."

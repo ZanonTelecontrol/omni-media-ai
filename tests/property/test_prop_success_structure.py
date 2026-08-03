@@ -50,4 +50,45 @@ def test_success_response_has_canonical_structure(transcription_text: str):
     assert isinstance(body["texto"], str)
     assert body["texto"] == transcription_text
     # Ensure no extra keys are present in the response body
-    assert set(body.keys()) == {"success", "texto"}
+    assert set(body.keys()) == {"success", "texto", "cpf", "cnpj", "rg"}
+    assert isinstance(body["cpf"], list)
+    assert isinstance(body["cnpj"], list)
+    assert isinstance(body["rg"], list)
+
+
+# Feature: document-extraction, Property 6: Estrutura canônica da resposta de sucesso HTTP
+@settings(max_examples=100)
+@given(transcription_text=st.text())
+def test_property_6_canonical_http_response_structure(transcription_text: str):
+    """
+    **Validates: Requirements 1.5, 2.5, 3.5, 4.1, 4.2**
+
+    Property 6: For any text returned by TranscriptionService, the HTTP response
+    must have status 200 and a JSON body with exactly the five canonical fields:
+    success (bool True), texto (str), cpf (list), cnpj (list), rg (list).
+    No additional fields and no missing fields are allowed.
+    """
+    # Setup: mock service returning the generated transcription text
+    mock_service = MagicMock()
+    mock_service.is_available = True
+    mock_service.transcribe.return_value = transcription_text
+
+    test_app = FastAPI()
+    test_app.include_router(router)
+    test_app.state.transcription_service = mock_service
+
+    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+
+    with TestClient(test_app) as client:
+        files = {"audio": ("test.wav", BytesIO(b"audio content"), "audio/wav")}
+        response = client.post("/transcreverAudio", files=files)
+
+    # Property 6 assertions
+    assert response.status_code == 200
+    body = response.json()
+    assert body["success"] is True
+    assert isinstance(body["texto"], str)
+    assert set(body.keys()) == {"success", "texto", "cpf", "cnpj", "rg"}
+    assert isinstance(body["cpf"], list)
+    assert isinstance(body["cnpj"], list)
+    assert isinstance(body["rg"], list)

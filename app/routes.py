@@ -9,6 +9,7 @@ from app.utils.error_handlers import (
     MSG_FORMAT_INVALID, MSG_TOO_LARGE, MSG_AUDIO_CORRUPT,
     MSG_DISK_FULL, MSG_SERVICE_UNAVAIL, MSG_INTERNAL_ERROR
 )
+from app.utils.document_extractor import extract_documents
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -51,7 +52,14 @@ async def transcrever_audio(
         transcribed_text = transcription_service.transcribe(str(temp_path))
 
         # 6. Return success
-        return JSONResponse(content={"success": True, "texto": transcribed_text})
+        documents = extract_documents(transcribed_text)
+        return JSONResponse(content={
+            "success": True,
+            "texto": transcribed_text,
+            "cpf": documents["cpf"],
+            "cnpj": documents["cnpj"],
+            "rg": documents["rg"],
+        })
 
     except ValueError as exc:
         logger.exception("Erro de validação: %s", exc)

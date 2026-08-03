@@ -34,32 +34,32 @@ async def transcrever_audio(
     temp_path = None
     try:
         # 1. Validate extension → ValueError → 415
-        ext = validate_extension(audio.filename)
+        file_extension = validate_extension(audio.filename)
 
         # 2. Read and validate size → ValueError → 413
-        content = await read_and_validate_size(audio)
+        file_content = await read_and_validate_size(audio)
 
         # 3. Save temp file → OSError → 507
-        temp_path = save_temp_file(content, ext)
+        temp_path = save_temp_file(file_content, file_extension)
 
         # 4. Check model availability → RuntimeError → 503
-        service = request.app.state.transcription_service
-        if not service.is_available:
+        transcription_service = request.app.state.transcription_service
+        if not transcription_service.is_available:
             raise RuntimeError("modelo indisponível")
 
         # 5. Transcribe → ValueError → 422 (corrupt), RuntimeError → 503
-        texto = service.transcribe(str(temp_path))
+        transcribed_text = transcription_service.transcribe(str(temp_path))
 
         # 6. Return success
-        return JSONResponse(content={"success": True, "texto": texto})
+        return JSONResponse(content={"success": True, "texto": transcribed_text})
 
     except ValueError as exc:
         logger.exception("Erro de validação: %s", exc)
         # Distinguish: extension error vs size error vs audio corrupt
-        msg = str(exc)
-        if "Extensão" in msg or "extensão" in msg:
+        error_message = str(exc)
+        if "Extensão" in error_message or "extensão" in error_message:
             return error_response(415, MSG_FORMAT_INVALID)
-        elif "100 MB" in msg or "excede" in msg:
+        elif "100 MB" in error_message or "excede" in error_message:
             return error_response(413, MSG_TOO_LARGE)
         else:
             return error_response(422, MSG_AUDIO_CORRUPT)

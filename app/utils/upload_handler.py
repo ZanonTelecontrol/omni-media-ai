@@ -18,8 +18,8 @@ def extract_extension(filename: str | None) -> str | None:
     """
     if not filename:
         return None
-    ext = Path(filename).suffix.lstrip(".").lower()
-    return ext if ext else None
+    file_extension = Path(filename).suffix.lstrip(".").lower()
+    return file_extension if file_extension else None
 
 
 def validate_extension(filename: str | None) -> str:
@@ -32,10 +32,10 @@ def validate_extension(filename: str | None) -> str:
     Raises:
         ValueError: se extensão ausente ou não suportada.
     """
-    ext = extract_extension(filename)
-    if ext not in ACCEPTED_EXTENSIONS:
-        raise ValueError(f"Extensão não suportada: {ext!r}")
-    return ext
+    file_extension = extract_extension(filename)
+    if file_extension not in ACCEPTED_EXTENSIONS:
+        raise ValueError(f"Extensão não suportada: {file_extension!r}")
+    return file_extension
 
 
 async def read_and_validate_size(upload: UploadFile) -> bytes:
@@ -48,13 +48,13 @@ async def read_and_validate_size(upload: UploadFile) -> bytes:
     Raises:
         ValueError: se o tamanho exceder MAX_FILE_SIZE_BYTES.
     """
-    content: bytes = await upload.read()
-    if len(content) > MAX_FILE_SIZE_BYTES:
+    file_content: bytes = await upload.read()
+    if len(file_content) > MAX_FILE_SIZE_BYTES:
         raise ValueError("Arquivo excede 100 MB.")
-    return content
+    return file_content
 
 
-def save_temp_file(content: bytes, extension: str) -> Path:
+def save_temp_file(file_content: bytes, extension: str) -> Path:
     """
     Grava o conteúdo em uploads/<uuid>.<extensão>.
 
@@ -65,17 +65,17 @@ def save_temp_file(content: bytes, extension: str) -> Path:
         OSError: se a escrita falhar (disco cheio, permissão negada).
     """
     filename = f"{uuid.uuid4()}.{extension}"
-    path = UPLOADS_DIR / filename
-    path.write_bytes(content)
-    return path
+    file_path = UPLOADS_DIR / filename
+    file_path.write_bytes(file_content)
+    return file_path
 
 
-def remove_temp_file(path: Path | None) -> None:
+def remove_temp_file(file_path: Path | None) -> None:
     """
     Remove o arquivo temporário se ele existir. Não levanta exceção.
     """
-    if path and path.exists():
+    if file_path and file_path.exists():
         try:
-            path.unlink()
+            file_path.unlink()
         except Exception:
-            logger.warning("Não foi possível remover arquivo temporário: %s", path)
+            logger.warning("Não foi possível remover arquivo temporário: %s", file_path)

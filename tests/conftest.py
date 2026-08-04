@@ -4,7 +4,21 @@ Fixtures compartilhadas para todos os testes da API de transcrição de áudio.
 - mock_service: instância simulada do TranscriptionService com is_available=True
 - app_client: TestClient do FastAPI com o mock_service injetado em app.state
 """
+import sys
+import types
 from unittest.mock import MagicMock
+
+# ---------------------------------------------------------------------------
+# Stub out optional heavy dependencies that are not installed in CI.
+# These stubs must be inserted into sys.modules BEFORE any app module is
+# imported during test collection, so they are placed at the top of the
+# root conftest where pytest loads them first.
+# ---------------------------------------------------------------------------
+
+if "qwen_vl_utils" not in sys.modules:
+    _qwen_stub = types.ModuleType("qwen_vl_utils")
+    _qwen_stub.process_vision_info = MagicMock()  # type: ignore[attr-defined]
+    sys.modules["qwen_vl_utils"] = _qwen_stub
 
 import pytest
 from fastapi import FastAPI

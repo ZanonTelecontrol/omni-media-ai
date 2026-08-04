@@ -77,7 +77,7 @@ def test_oversized_file_end_to_end(app_client: TestClient) -> None:
     Requirements: 1.5, 3.3
     """
     with patch(
-        "app.routes.read_and_validate_size",
+        "app.routes.transcription.read_and_validate_size",
         side_effect=ValueError("Arquivo excede 100 MB."),
     ):
         response = app_client.post(
@@ -139,7 +139,7 @@ def test_disk_write_failure(app_client: TestClient) -> None:
     Requirements: 3.4
     """
     with patch(
-        "app.routes.save_temp_file",
+        "app.routes.transcription.save_temp_file",
         side_effect=OSError("disk full"),
     ):
         response = app_client.post(
@@ -195,7 +195,7 @@ def test_error_logged_on_exception(
     """
     mock_service.transcribe.side_effect = Exception("unexpected boom")
 
-    with caplog.at_level(logging.ERROR, logger="app.routes"):
+    with caplog.at_level(logging.ERROR, logger="app.routes.transcription"):
         response = app_client.post(
             ENDPOINT,
             files={"audio": ("test.wav", b"RIFF....WAVEfmt ", "audio/wav")},
@@ -206,8 +206,8 @@ def test_error_logged_on_exception(
     assert body["success"] is False
     assert body["erro"] == MSG_INTERNAL_ERROR
 
-    # Verificar que algum log de nível ERROR/CRITICAL foi emitido em app.routes
+    # Verificar que algum log de nível ERROR/CRITICAL foi emitido em app.routes.transcription
     assert any(
-        record.levelno >= logging.ERROR and record.name == "app.routes"
+        record.levelno >= logging.ERROR and record.name == "app.routes.transcription"
         for record in caplog.records
-    ), "Esperava um log de nível ERROR em app.routes ao ocorrer exceção inesperada"
+    ), "Esperava um log de nível ERROR em app.routes.transcription ao ocorrer exceção inesperada"

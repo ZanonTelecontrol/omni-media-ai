@@ -6,3 +6,7 @@ hypothesis==6.131.5
 pytest==8.3.5
 pytest-asyncio==0.25.3
 httpx==0.28.1
+transformers>=4.49.0
+torch>=2.2.0
+qwen-vl-utils>=0.0.8
+bitsandbytes>=0.43.0

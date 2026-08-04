@@ -62,8 +62,10 @@ class TestLifespanLoadModelFailure:
         test_app = FastAPI()
         mock_service = MagicMock()
         mock_service.load_model.side_effect = RuntimeError("model load failed")
+        mock_vision_service = MagicMock()
 
-        with patch("app.main.TranscriptionService", return_value=mock_service):
+        with patch("app.main.TranscriptionService", return_value=mock_service), \
+             patch("app.main.VisionService", return_value=mock_vision_service):
             with pytest.raises(RuntimeError, match="model load failed"):
                 async with lifespan(test_app):
                     pass  # nunca deve chegar aqui
@@ -76,8 +78,10 @@ class TestLifespanLoadModelFailure:
         test_app = FastAPI()
         mock_service = MagicMock()
         mock_service.load_model.side_effect = RuntimeError("falha crítica do modelo")
+        mock_vision_service = MagicMock()
 
-        with patch("app.main.TranscriptionService", return_value=mock_service):
+        with patch("app.main.TranscriptionService", return_value=mock_service), \
+             patch("app.main.VisionService", return_value=mock_vision_service):
             with caplog.at_level(logging.ERROR, logger="app.main"):
                 with pytest.raises(RuntimeError):
                     async with lifespan(test_app):

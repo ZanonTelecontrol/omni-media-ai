@@ -16,3 +16,7 @@ MSG_DISK_FULL        = "Espaço insuficiente para processar o arquivo."
 MSG_AUDIO_CORRUPT    = "O arquivo de áudio não pôde ser decodificado. Verifique se o arquivo não está corrompido."
 MSG_SERVICE_UNAVAIL  = "Serviço de transcrição indisponível. Tente novamente em instantes."
 MSG_INTERNAL_ERROR   = "Erro interno ao processar o áudio."
+
+MSG_IMAGE_INVALID    = "Arquivo inválido."
+MSG_IMAGE_ERROR      = "Erro ao analisar a imagem."
+MSG_VISION_UNAVAIL   = "Serviço de visão indisponível. Tente novamente em instantes."

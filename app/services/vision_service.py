@@ -1,4 +1,5 @@
 import logging
+import os
 from pathlib import Path
 from transformers import Qwen2_5_VLForConditionalGeneration, AutoProcessor
 from qwen_vl_utils import process_vision_info
@@ -8,21 +9,39 @@ logger = logging.getLogger(__name__)
 
 MODEL_NAME = "Qwen/Qwen2.5-VL-3B-Instruct"
 
-# Resolução máxima antes de enviar ao modelo — reduz tempo de inferência em CPU
-_MAX_IMAGE_SIZE = (384, 384)
+# Resolução máxima antes de enviar ao modelo — configurável via VISION_MAX_IMAGE_SIZE
+# Formato: largura inteira (a altura é mantida proporcionalmente via thumbnail)
+_DEFAULT_MAX_IMAGE_SIZE = 384
 
-# Número máximo de tokens gerados — reduzir acelera proporcionalmente
-_MAX_NEW_TOKENS = 128
+# Número máximo de tokens gerados — configurável via VISION_MAX_NEW_TOKENS
+_DEFAULT_MAX_NEW_TOKENS = 128
+
+
+def _get_max_image_size() -> int:
+    try:
+        return int(os.getenv("VISION_MAX_IMAGE_SIZE", _DEFAULT_MAX_IMAGE_SIZE))
+    except ValueError:
+        logger.warning("VISION_MAX_IMAGE_SIZE inválido, usando padrão %d", _DEFAULT_MAX_IMAGE_SIZE)
+        return _DEFAULT_MAX_IMAGE_SIZE
+
+
+def _get_max_new_tokens() -> int:
+    try:
+        return int(os.getenv("VISION_MAX_NEW_TOKENS", _DEFAULT_MAX_NEW_TOKENS))
+    except ValueError:
+        logger.warning("VISION_MAX_NEW_TOKENS inválido, usando padrão %d", _DEFAULT_MAX_NEW_TOKENS)
+        return _DEFAULT_MAX_NEW_TOKENS
 
 
 def _resize_image(image_path: str) -> None:
     """
-    Redimensiona a imagem in-place para _MAX_IMAGE_SIZE se for maior.
-    Isso reduz significativamente o tempo de pré-processamento em CPU.
+    Redimensiona a imagem in-place caso exceda VISION_MAX_IMAGE_SIZE.
+    Usa thumbnail para preservar proporção.
     """
+    size = _get_max_image_size()
     img = Image.open(image_path)
-    if img.width > _MAX_IMAGE_SIZE[0] or img.height > _MAX_IMAGE_SIZE[1]:
-        img.thumbnail(_MAX_IMAGE_SIZE, Image.LANCZOS)
+    if img.width > size or img.height > size:
+        img.thumbnail((size, size), Image.LANCZOS)
         img.save(image_path)
 
 
@@ -104,7 +123,7 @@ class VisionService:
                 padding=True,
                 return_tensors="pt",
             )
-            generated_ids = self._model.generate(**inputs, max_new_tokens=_MAX_NEW_TOKENS)
+            generated_ids = self._model.generate(**inputs, max_new_tokens=_get_max_new_tokens())
             generated_ids_trimmed = [
                 out_ids[len(in_ids):]
                 for in_ids, out_ids in zip(inputs.input_ids, generated_ids)

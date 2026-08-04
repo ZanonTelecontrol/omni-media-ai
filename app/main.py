@@ -1,11 +1,14 @@
 from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
+from dotenv import load_dotenv
 from fastapi import FastAPI
 from app.routes import router
 from app.routes.vision import router as vision_router
 from app.services.transcription_service import TranscriptionService
 from app.services.vision_service import VisionService
+
+load_dotenv()  # carrega variáveis do .env antes do startup
 
 logger = logging.getLogger(__name__)
 

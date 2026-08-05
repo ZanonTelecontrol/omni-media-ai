@@ -3,7 +3,7 @@
 """
 Property 13: Ciclo de vida do Arquivo Temporário
 
-Para qualquer rota em {POST /analisarImagem, POST /descreverImagem} e qualquer
+Para qualquer rota em {POST /extrairTextoImagem, POST /descreverImagem} e qualquer
 ponto de falha após a gravação do Arquivo Temporário — nenhum, OCR,
 extract_documents, descrição, descrição em branco —, remove_temp_file() é
 invocado como última etapa do Pipeline antes do envio da resposta, e ao final
@@ -59,9 +59,9 @@ VALID_JPEG = b"\xFF\xD8\xFF" + b"\x00" * 20
 # Combinações (rota, ponto de falha após a gravação do Arquivo Temporário)
 # exercitadas pela propriedade.
 _COMBINATIONS = [
-    ("/analisarImagem", "none"),
-    ("/analisarImagem", "ocr"),
-    ("/analisarImagem", "extract_documents"),
+    ("/extrairTextoImagem", "none"),
+    ("/extrairTextoImagem", "ocr"),
+    ("/extrairTextoImagem", "extract_documents"),
     ("/descreverImagem", "none"),
     ("/descreverImagem", "describe"),
     ("/descreverImagem", "blank_describe"),

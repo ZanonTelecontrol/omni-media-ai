@@ -32,7 +32,7 @@ vazar:
    capturado imediatamente após `load_model()`: qualquer divergência indica
    que a chamada reteve bytes, caminho ou resultado como estado da instância.
 
-2. Nível de router (`/analisarImagem`, `/descreverImagem`): uma aplicação
+2. Nível de router (`/extrairTextoImagem`, `/descreverImagem`): uma aplicação
    FastAPI nova e um `TestClient` novo são construídos a cada exemplo
    Hypothesis. Os três serviços de moderação são `MagicMock`s cujo
    comportamento (`extract_text`, `describe`) é derivado deterministicamente
@@ -281,7 +281,7 @@ def test_ocr_service_dict_unchanged_across_extract_text_calls(kinds: list[str]):
 # Parte 2 — Nível de router: independência de sequência e ausência de vazamento
 # ===========================================================================
 
-ANALYSIS_ROUTE = "/analisarImagem"
+ANALYSIS_ROUTE = "/extrairTextoImagem"
 DESCRIPTION_ROUTE = "/descreverImagem"
 ROUTES = (ANALYSIS_ROUTE, DESCRIPTION_ROUTE)
 

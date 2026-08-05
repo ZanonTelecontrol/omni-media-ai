@@ -2,7 +2,7 @@
 Testes de integração para o módulo de moderação de imagem.
 
 Cobre:
-  - POST /descreverImagem funciona sem chamada prévia a /analisarImagem
+  - POST /descreverImagem funciona sem chamada prévia a /extrairTextoImagem
   - POST /transcreverImagem responde 404 (rota renomeada para /descreverImagem)
   - analysis_router e vision_router estão ambos registrados em app.main.app
 
@@ -57,7 +57,7 @@ class TestDescreverImagemWithoutPriorAnalise:
     def test_descrever_imagem_works_without_prior_analisar_imagem_call(self):
         """
         /descreverImagem deve funcionar de forma independente, sem exigir
-        nenhuma chamada anterior a /analisarImagem (os dois endpoints são
+        nenhuma chamada anterior a /extrairTextoImagem (os dois endpoints são
         stateless e não compartilham estado entre requisições).
         Requirements: 12.1, 12.2
         """
@@ -137,7 +137,7 @@ class TestOldTranscreverImagemRouteRemoved:
 class TestBothRoutersRegistered:
     def test_analysis_and_vision_routers_are_both_registered(self):
         """
-        Tanto o analysis_router (/analisarImagem) quanto o vision_router
+        Tanto o analysis_router (/extrairTextoImagem) quanto o vision_router
         (/descreverImagem) devem estar registrados em app.main.app.
 
         Apenas a lista de rotas é inspecionada (sem instanciar TestClient),
@@ -149,8 +149,8 @@ class TestBothRoutersRegistered:
 
         route_paths = [route.path for route in main_app.routes]
 
-        assert "/analisarImagem" in route_paths, (
-            f"Esperava /analisarImagem nas rotas; rotas registradas: {route_paths}"
+        assert "/extrairTextoImagem" in route_paths, (
+            f"Esperava /extrairTextoImagem nas rotas; rotas registradas: {route_paths}"
         )
         assert "/descreverImagem" in route_paths, (
             f"Esperava /descreverImagem nas rotas; rotas registradas: {route_paths}"

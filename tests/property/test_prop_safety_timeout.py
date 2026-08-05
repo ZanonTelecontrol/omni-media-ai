@@ -4,7 +4,7 @@
 Property 5: A resposta de timeout respeita o limite de `SAFETY_TIMEOUT_MS + 500 ms`
 
 Para qualquer `SAFETY_TIMEOUT_MS` em `[50, 300]` e qualquer rota em
-{POST /analisarImagem, POST /descreverImagem}, se `classify()` demora mais
+{POST /extrairTextoImagem, POST /descreverImagem}, se `classify()` demora mais
 que o tempo limite configurado, a resposta é 503 e o tempo de parede
 observado em torno da chamada HTTP não excede `SAFETY_TIMEOUT_MS + 500 ms`.
 O corpo da resposta é sempre o corpo fail-closed padrão — nenhum resultado
@@ -29,7 +29,7 @@ from app.utils.error_handlers import MSG_SAFETY_UNVERIFIED
 
 VALID_JPEG_BYTES = b"\xFF\xD8\xFF" + b"\x00" * 16
 
-ROUTES = ("/analisarImagem", "/descreverImagem")
+ROUTES = ("/extrairTextoImagem", "/descreverImagem")
 
 # Capturado uma única vez no import do módulo para restaurar o estado do gate
 # antes de cada exemplo (mesmo padrão de test_prop_safety_failclosed.py).

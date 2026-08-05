@@ -3,7 +3,7 @@
 """
 Property 10: Entrada inválida sempre resulta em 400 sem a chave `sensivel`
 
-Para qualquer requisição a `POST /analisarImagem` ou `POST /descreverImagem`
+Para qualquer requisição a `POST /extrairTextoImagem` ou `POST /descreverImagem`
 cujo campo `image` viole a validação de entrada — extensão válida (em
 qualquer combinação de maiúsculas/minúsculas) mas conteúdo com magic bytes
 inválidos, extensão fora de `{jpg, jpeg, png, webp}` independentemente do
@@ -35,7 +35,7 @@ não há, nesta tarefa, um `@app.exception_handler(RequestValidationError)`
 registrado em `app/main.py` (essa integração é a tarefa 19.2). Este teste
 registra na app de teste o mesmo handler que a tarefa 19.2 vai instalar
 (mapeando `RequestValidationError` para 400 `Arquivo inválido.` exclusivamente
-nos paths `/analisarImagem` e `/descreverImagem`), para validar a propriedade
+nos paths `/extrairTextoImagem` e `/descreverImagem`), para validar a propriedade
 exigida pelos Requirements 1.5/2.5 independentemente de quando essa fiação é
 ligada em `main.py`.
 """
@@ -101,11 +101,11 @@ invalid_image_bytes = st.binary(min_size=0, max_size=64).filter(
 # --- montagem da app de teste --------------------------------------------------
 
 ROUTERS = {
-    "/analisarImagem": analysis_router,
+    "/extrairTextoImagem": analysis_router,
     "/descreverImagem": vision_router,
 }
 ROUTE_MODULE = {
-    "/analisarImagem": "app.routes.analysis",
+    "/extrairTextoImagem": "app.routes.analysis",
     "/descreverImagem": "app.routes.vision",
 }
 ROUTES = st.sampled_from(sorted(ROUTERS))

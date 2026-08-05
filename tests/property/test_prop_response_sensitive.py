@@ -6,7 +6,7 @@ Property 7: Formato da resposta de Conteúdo Sensível
 Para qualquer triplo de Scores em `[0.0, 1.0]` atribuídos a SFW, NSFW e NSFL
 (incluindo o ramo de empate `nsfw == nsfl`) e qualquer Threshold em
 `[0.0, 1.0]` tais que o gate decida por uma categoria sensível (isto é,
-`max(nsfw, nsfl) >= threshold`), a resposta de `POST /analisarImagem` e de
+`max(nsfw, nsfl) >= threshold`), a resposta de `POST /extrairTextoImagem` e de
 `POST /descreverImagem` tem status 200 e corpo cujo conjunto de chaves é
 exatamente `{success, sensivel, categoria, score}`, com `categoria` igual à
 decidida por `decide_category()` — desempate em `"nsfl"` — e `score` da
@@ -42,7 +42,7 @@ score_triples = st.one_of(
 threshold_strategy = st.floats(
     min_value=0.0, max_value=1.0, allow_nan=False, allow_infinity=False
 )
-route_strategy = st.sampled_from(["/analisarImagem", "/descreverImagem"])
+route_strategy = st.sampled_from(["/extrairTextoImagem", "/descreverImagem"])
 
 
 def as_scores(triple: tuple[float, float, float]) -> dict[str, float]:
@@ -70,10 +70,10 @@ def _make_app(route: str, category: str, category_score: float) -> FastAPI:
     safety_service_mock.is_available = True
     safety_service_mock.classify.return_value = (category, category_score)
 
-    if route == "/analisarImagem":
+    if route == "/extrairTextoImagem":
         app.include_router(analysis_router)
         app.state.safety_service = safety_service_mock
-        # /analisarImagem não deveria alcançar o OcrService no ramo sensível,
+        # /extrairTextoImagem não deveria alcançar o OcrService no ramo sensível,
         # mas o mock permissivo evita AttributeError caso o código mude.
         ocr_service_mock = MagicMock()
         ocr_service_mock.extract_text.return_value = ""
@@ -93,12 +93,12 @@ def _make_app(route: str, category: str, category_score: float) -> FastAPI:
 def _post_image(app: FastAPI, route: str):
     save_target = (
         "app.routes.analysis.save_temp_file"
-        if route == "/analisarImagem"
+        if route == "/extrairTextoImagem"
         else "app.routes.vision.save_temp_file"
     )
     remove_target = (
         "app.routes.analysis.remove_temp_file"
-        if route == "/analisarImagem"
+        if route == "/extrairTextoImagem"
         else "app.routes.vision.remove_temp_file"
     )
     with patch(save_target) as mock_save, patch(remove_target):

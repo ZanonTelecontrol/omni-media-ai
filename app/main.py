@@ -8,7 +8,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from app.routes import router
 from app.routes.analysis import router as analysis_router
+from app.routes.classification import router as classification_router
+from app.routes.text_interpretation import router as text_interpretation_router
 from app.routes.vision import router as vision_router
+from app.services.classification_service import ClassificationService
+from app.services.text_service import TextService
 from app.services.ocr_service import OcrService
 from app.services.safety_service import SafetyService
 from app.services.transcription_service import TranscriptionService
@@ -54,7 +58,7 @@ async def lifespan(app: FastAPI):
         raise
     app.state.ocr_service = ocr_service
 
-    # VisionService (NOVO)
+    # VisionService
     vs = VisionService()
     try:
         vs.load_model()
@@ -62,6 +66,24 @@ async def lifespan(app: FastAPI):
         logger.exception("Falha crítica ao carregar VisionService.")
         raise
     app.state.vision_service = vs
+
+    # ClassificationService (CLIP zero-shot) — leve, ~400 MB
+    cs = ClassificationService()
+    try:
+        cs.load_model()
+    except RuntimeError:
+        logger.exception("Falha crítica ao carregar ClassificationService.")
+        raise
+    app.state.classification_service = cs
+
+    # TextService (LLM puro para interpretação de texto) — ~3 GB
+    ts = TextService()
+    try:
+        ts.load_model()
+    except RuntimeError:
+        logger.exception("Falha crítica ao carregar TextService.")
+        raise
+    app.state.text_service = ts
 
     _ensure_uploads_dir()
     yield
@@ -75,9 +97,11 @@ app = FastAPI(lifespan=lifespan)
 app.include_router(router)
 app.include_router(vision_router)
 app.include_router(analysis_router)
+app.include_router(classification_router)
+app.include_router(text_interpretation_router)
 
 
-_IMAGE_ROUTE_PATHS = {"/analisarImagem", "/descreverImagem"}
+_IMAGE_ROUTE_PATHS = {"/extrairTextoImagem", "/descreverImagem", "/classificarImagem"}
 
 
 @app.exception_handler(RequestValidationError)

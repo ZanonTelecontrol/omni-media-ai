@@ -2,7 +2,7 @@
 Benchmark manual de desempenho para a feature de moderação de imagem.
 
 Mede, com os serviços REAIS carregados (não mocks), os requisitos de
-desempenho R1.9 (p95 de POST /analisarImagem <= 3000 ms), R3.11
+desempenho R1.9 (p95 de POST /extrairTextoImagem <= 3000 ms), R3.11
 (SafetyService.classify() <= 1000 ms) e R5.12 (OcrService.extract_text()
 <= 1500 ms).
 
@@ -110,13 +110,13 @@ def benchmark_ocr_extract_text(ocr_service, image_path: str) -> list[float]:
 def benchmark_analisar_imagem_route(
     client: TestClient, image_bytes: bytes
 ) -> list[float]:
-    """Envia NUM_REQUESTS requisições sequenciais a /analisarImagem."""
-    _print_header(f"POST /analisarImagem — {NUM_REQUESTS} requisições sequenciais")
+    """Envia NUM_REQUESTS requisições sequenciais a /extrairTextoImagem."""
+    _print_header(f"POST /extrairTextoImagem — {NUM_REQUESTS} requisições sequenciais")
     timings_ms: list[float] = []
     for i in range(NUM_REQUESTS):
         files = {"image": ("benchmark.jpg", io.BytesIO(image_bytes), "image/jpeg")}
         start = time.perf_counter()
-        response = client.post("/analisarImagem", files=files)
+        response = client.post("/extrairTextoImagem", files=files)
         elapsed_ms = (time.perf_counter() - start) * 1000
         timings_ms.append(elapsed_ms)
         print(
@@ -164,7 +164,7 @@ def main() -> None:
 
     _print_header("Resultado")
     print(
-        f"POST /analisarImagem            p95 = {route_p95_ms:8.1f} ms  "
+        f"POST /extrairTextoImagem            p95 = {route_p95_ms:8.1f} ms  "
         f"(limite {THRESHOLD_ROUTE_P95_MS:.0f} ms)  "
         f"-> {_verdict(route_p95_ms, THRESHOLD_ROUTE_P95_MS)}  [R1.9]"
     )

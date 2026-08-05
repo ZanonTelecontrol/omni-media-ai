@@ -20,7 +20,7 @@ from app.utils.error_handlers import MSG_IMAGE_ERROR
 # ---------------------------------------------------------------------------
 VALID_JPEG = b"\xFF\xD8\xFF" + b"\x00" * 100
 
-ENDPOINT = "/analisarImagem"
+ENDPOINT = "/extrairTextoImagem"
 
 
 # ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
 """
-Gate de Segurança compartilhado pelas rotas `POST /analisarImagem` e
+Gate de Segurança compartilhado pelas rotas `POST /extrairTextoImagem` e
 `POST /descreverImagem`.
 
 Este é o **único ponto de decisão do fail-closed** (R4): as duas rotas não

@@ -4,7 +4,7 @@
 Property 6: Nenhum log contém texto de OCR, valores de documento ou nome de
 arquivo do cliente
 
-Para qualquer rota em {POST /analisarImagem, POST /descreverImagem}, qualquer
+Para qualquer rota em {POST /extrairTextoImagem, POST /descreverImagem}, qualquer
 nome de arquivo enviado pelo cliente, qualquer texto retornado por
 `OcrService.extract_text()`, qualquer conjunto de valores de CPF, CNPJ e RG
 retornado por `extract_documents()` e qualquer ponto de falha do Pipeline
@@ -14,7 +14,7 @@ requisição contém, como subsequência, o marcador embutido no texto do OCR,
 nos valores de documento — na forma "crua" e na forma "pontuada" — ou no
 nome de arquivo. Quando o Gate conclui (SFW ou sensível), os registros
 contêm a categoria, o Score, o Threshold e o tamanho da imagem em bytes;
-quando a extração de documentos conclui em `/analisarImagem`, os registros
+quando a extração de documentos conclui em `/extrairTextoImagem`, os registros
 contêm a quantidade de documentos por tipo em vez dos valores.
 
 Validates: Requirements 9.1, 9.2, 9.3, 9.4, 9.5, 9.6
@@ -39,7 +39,7 @@ Sobre os pontos de falha cobertos
 (Gate conclui com categoria sensível), `post_gate_success` (Pipeline completo)
 e `post_gate_exception` (uma exceção genérica — sem o marcador — interrompe o
 Pipeline depois que OCR e extração de documentos já concluíram e já
-registraram seus logs seguros, para `/analisarImagem`; depois que
+registraram seus logs seguros, para `/extrairTextoImagem`; depois que
 `describe()` levanta, para `/descreverImagem`). Em nenhum desses pontos o
 marcador aparece nos logs.
 
@@ -70,7 +70,7 @@ from app.routes.vision import router as vision_router
 # --- marcador único para a higiene do log (design.md, Testing Strategy, P6) ---
 log_marker = st.uuids().map(lambda u: f"MARCADOR-{u.hex}")
 
-ANALYSIS_ROUTE = "/analisarImagem"
+ANALYSIS_ROUTE = "/extrairTextoImagem"
 DESCRIPTION_ROUTE = "/descreverImagem"
 ROUTES = (ANALYSIS_ROUTE, DESCRIPTION_ROUTE)
 

@@ -1,12 +1,12 @@
-# Feature: image-moderation, Property 8: Fidelidade do corpo seguro de `/analisarImagem`
+# Feature: image-moderation, Property 8: Fidelidade do corpo seguro de `/extrairTextoImagem`
 
 """
-Property 8: Fidelidade do corpo seguro de `/analisarImagem`
+Property 8: Fidelidade do corpo seguro de `/extrairTextoImagem`
 
 Para qualquer string retornada por `OcrService.extract_text()` — incluindo
 vazia, com espaços nas extremidades, com acentuação, com caracteres de
 controle e de comprimento arbitrário — e qualquer dicionário retornado por
-`extract_documents()`, a resposta de `POST /analisarImagem` após um Gate SFW
+`extract_documents()`, a resposta de `POST /extrairTextoImagem` após um Gate SFW
 tem status 200 e corpo cujo conjunto de chaves é exatamente
 `{success, sensivel, tipo, texto, cpf, cnpj, rg}`, com `texto` igual à string
 retornada sem truncamento nem transformação, com `cpf`, `cnpj` e `rg` iguais
@@ -75,7 +75,7 @@ def _make_app(ocr_text_value: str) -> FastAPI:
 @settings(max_examples=100, suppress_health_check=[HealthCheck.function_scoped_fixture])
 def test_safe_response_body_fidelity(text: str, documents: dict[str, list[str]]):
     """
-    Property 8: Fidelidade do corpo seguro de `/analisarImagem`
+    Property 8: Fidelidade do corpo seguro de `/extrairTextoImagem`
 
     Validates: Requirements 1.4, 6.6, 6.7, 6.8
     """
@@ -84,7 +84,7 @@ def test_safe_response_body_fidelity(text: str, documents: dict[str, list[str]])
     with patch("app.routes.analysis.extract_documents", return_value=documents):
         with TestClient(app) as client:
             response = client.post(
-                "/analisarImagem",
+                "/extrairTextoImagem",
                 files={"image": ("imagem.jpg", VALID_JPEG_BYTES, "image/jpeg")},
             )
 

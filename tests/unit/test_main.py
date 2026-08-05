@@ -186,5 +186,5 @@ class TestRegisteredRoutes:
 
         paths = [r.path for r in main_app.routes]
         assert "/transcreverAudio" in paths
-        assert "/analisarImagem" in paths
+        assert "/extrairTextoImagem" in paths
         assert "/descreverImagem" in paths

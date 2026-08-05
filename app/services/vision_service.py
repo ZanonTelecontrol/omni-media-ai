@@ -7,11 +7,36 @@ from pathlib import Path
 import torch
 from PIL import Image
 from qwen_vl_utils import process_vision_info
-from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
+from transformers import (
+    AutoProcessor,
+    Qwen2VLForConditionalGeneration,
+    Qwen2_5_VLForConditionalGeneration,
+)
 
 logger = logging.getLogger(__name__)
 
 MODEL_NAME = "Qwen/Qwen2.5-VL-3B-Instruct"
+
+# ---------------------------------------------------------------------------
+# Modelos disponíveis — altere VISION_MODEL_NAME no .env para trocar.
+# ---------------------------------------------------------------------------
+# Qwen2-VL  (versão anterior, mais leve):
+#   Qwen/Qwen2-VL-2B-Instruct   (~4 GB RAM/VRAM)
+#   Qwen/Qwen2-VL-7B-Instruct   (~14 GB RAM/VRAM)
+#
+# Qwen2.5-VL (versão atual, mais capaz):
+#   Qwen/Qwen2.5-VL-3B-Instruct (~6 GB RAM/VRAM)  ← padrão anterior
+#   Qwen/Qwen2.5-VL-7B-Instruct (~14 GB RAM/VRAM)
+# ---------------------------------------------------------------------------
+_DEFAULT_MODEL_NAME = "Qwen/Qwen2-VL-2B-Instruct"
+
+# Mapeamento modelo → classe do transformers
+_MODEL_CLASS = {
+    "Qwen/Qwen2-VL-2B-Instruct":    Qwen2VLForConditionalGeneration,
+    "Qwen/Qwen2-VL-7B-Instruct":    Qwen2VLForConditionalGeneration,
+    "Qwen/Qwen2.5-VL-3B-Instruct":  Qwen2_5_VLForConditionalGeneration,
+    "Qwen/Qwen2.5-VL-7B-Instruct":  Qwen2_5_VLForConditionalGeneration,
+}
 
 # Campos de análise suportados e sua descrição curta para o prompt dinâmico
 TASK_FIELDS = {
@@ -64,6 +89,14 @@ def _get_max_new_tokens() -> int:
     except ValueError:
         logger.warning("VISION_MAX_NEW_TOKENS inválido, usando padrão %d", _DEFAULT_MAX_NEW_TOKENS)
         return _DEFAULT_MAX_NEW_TOKENS
+
+
+def _get_num_threads() -> int:
+    try:
+        return int(os.getenv("VISION_NUM_THREADS", _DEFAULT_NUM_THREADS))
+    except ValueError:
+        logger.warning("VISION_NUM_THREADS inválido, usando padrão %d", _DEFAULT_NUM_THREADS)
+        return _DEFAULT_NUM_THREADS
 
 
 def _resize_image(image_path: str, override_size: int | None = None) -> None:
@@ -146,21 +179,49 @@ class VisionService:
 
     def load_model(self) -> None:
         """
-        Carrega Qwen2_5_VLForConditionalGeneration + AutoProcessor.
+        Carrega o modelo de visão + AutoProcessor otimizados para CPU.
+
+        O modelo é selecionado via VISION_MODEL_NAME no .env.
+        Padrão: Qwen/Qwen2-VL-2B-Instruct
+
+        Otimizações aplicadas:
+        - torch_dtype=bfloat16: reduz uso de memória pela metade e acelera operações
+          em CPUs modernas com suporte AVX2/AVX512 (ex: AMD Ryzen 5000+).
+        - torch.set_num_threads: usa todos os núcleos disponíveis (configurável via
+          VISION_NUM_THREADS).
+
         Idempotente: retorna imediatamente se is_available == True.
         Levanta RuntimeError em caso de falha.
         """
         if self.is_available:
             return
-        logger.info("Carregando modelo Vision '%s'...", MODEL_NAME)
-        try:
-            self._model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
-                MODEL_NAME
+
+        num_threads = _get_num_threads()
+        torch.set_num_threads(num_threads)
+        logger.info("Torch threads configurado: %d", num_threads)
+
+        model_name = os.getenv("VISION_MODEL_NAME", _DEFAULT_MODEL_NAME).strip()
+        model_cls = _MODEL_CLASS.get(model_name)
+        if model_cls is None:
+            # Modelo não mapeado — tenta Qwen2.5-VL como fallback e avisa
+            logger.warning(
+                "Modelo '%s' não reconhecido no mapeamento. "
+                "Usando Qwen2_5_VLForConditionalGeneration como fallback.",
+                model_name,
             )
-            self._processor = AutoProcessor.from_pretrained(MODEL_NAME)
-            logger.info("Modelo '%s' carregado com sucesso.", MODEL_NAME)
+            model_cls = Qwen2_5_VLForConditionalGeneration
+
+        logger.info("Carregando modelo Vision '%s' (bfloat16, cpu)...", model_name)
+        try:
+            self._model = model_cls.from_pretrained(
+                model_name,
+                torch_dtype=torch.bfloat16,
+            )
+            self._model.eval()
+            self._processor = AutoProcessor.from_pretrained(model_name)
+            logger.info("Modelo '%s' carregado com sucesso (bfloat16).", model_name)
         except Exception as exc:
-            logger.exception("Falha ao carregar o modelo Vision '%s'.", MODEL_NAME)
+            logger.exception("Falha ao carregar o modelo Vision '%s'.", model_name)
             raise RuntimeError(f"Falha ao carregar o modelo: {exc}") from exc
 
     def describe(self, image_path: str, tasks: list[str] | None = None, detalhado: bool = True, max_image_size: int | None = None, max_tokens: int | None = None) -> str:
@@ -215,19 +276,28 @@ class VisionService:
                 padding=True,
                 return_tensors="pt",
             )
+            # Converte tensors de entrada para bfloat16 para compatibilidade com o modelo
+            inputs = {
+                k: v.to(torch.bfloat16) if v.dtype == torch.float32 else v
+                for k, v in inputs.items()
+            }
 
             # T4 — request enviada ao modelo (início da inferência)
             t4 = time.monotonic()
             logger.info("[T4] request enviada ao modelo: %dms | input_tokens=%s",
                         int((t4 - t0) * 1000),
-                        getattr(inputs.input_ids, 'shape', ['?'])[-1])
+                        inputs.get("input_ids", torch.tensor([])).shape[-1])
 
-            generated_ids = self._model.generate(**inputs, max_new_tokens=max_tokens or _get_max_new_tokens())
+            with torch.no_grad():
+                generated_ids = self._model.generate(
+                    **inputs,
+                    max_new_tokens=max_tokens or _get_max_new_tokens(),
+                )
 
             # T5/T6 — geração concluída (síncrono: T5 == T6)
             t56 = time.monotonic()
-            _in_tokens = getattr(inputs.input_ids, 'shape', [0, 0])[-1]
-            _out_tokens = getattr(generated_ids, 'shape', [0, 0])[-1]
+            _in_tokens = inputs.get("input_ids", torch.tensor([[]])).shape[-1]
+            _out_tokens = generated_ids.shape[-1]
             if isinstance(_in_tokens, int) and isinstance(_out_tokens, int):
                 _new_tokens = _out_tokens - _in_tokens
                 _gen_time = t56 - t4
@@ -237,9 +307,10 @@ class VisionService:
             else:
                 logger.info("[T5/T6] geração concluída: %dms", int((t56 - t0) * 1000))
 
+            input_ids = inputs["input_ids"]
             generated_ids_trimmed = [
                 out_ids[len(in_ids):]
-                for in_ids, out_ids in zip(inputs.input_ids, generated_ids)
+                for in_ids, out_ids in zip(input_ids, generated_ids)
             ]
             output_text = self._processor.batch_decode(
                 generated_ids_trimmed,
@@ -255,6 +326,88 @@ class VisionService:
             raise  # propaga RuntimeError do modelo diretamente
         except Exception as exc:
             raise ValueError(f"Imagem indecodificável: {image_path!r}: {exc}") from exc
+
+    def extract_from_text(self, text: str, max_tokens: int | None = None) -> str:
+        """
+        Extrai informações estruturadas de um texto via o modelo de linguagem.
+
+        Envia apenas texto (sem imagem) ao modelo com um prompt que instrui
+        a retornar um JSON com todos os campos identificáveis.
+
+        Args:
+            text: texto extraído por OCR ou qualquer fonte.
+            max_tokens: máximo de tokens gerados. Se None, usa VISION_MAX_NEW_TOKENS.
+
+        Returns:
+            String JSON com os campos extraídos, ou string bruta em caso de falha.
+
+        Raises:
+            RuntimeError: se load_model() não foi chamado com sucesso.
+        """
+        if not self.is_available:
+            raise RuntimeError("Modelo não disponível.")
+
+        prompt = (
+            "Analise o texto abaixo e retorne apenas um JSON válido com todas as "
+            "informações identificáveis organizadas em campos descritivos.\n"
+            "Extraia tudo que for relevante: nomes, datas, valores, endereços, "
+            "documentos, códigos, itens, totais e qualquer outro dado presente.\n"
+            "Regras:\n"
+            "- Retorne apenas o JSON, sem texto adicional.\n"
+            "- Use chaves em português e snake_case.\n"
+            "- Se um campo tiver múltiplos valores, use uma lista.\n"
+            "- Não invente dados que não estão no texto.\n\n"
+            f"Texto:\n{text}"
+        )
+
+        messages = [
+            {
+                "role": "user",
+                "content": [{"type": "text", "text": prompt}],
+            }
+        ]
+
+        try:
+            t0 = time.monotonic()
+            text_input = self._processor.apply_chat_template(
+                messages, tokenize=False, add_generation_prompt=True
+            )
+            inputs = self._processor(
+                text=[text_input],
+                return_tensors="pt",
+                padding=True,
+            )
+            inputs = {
+                k: v.to(torch.bfloat16) if v.dtype == torch.float32 else v
+                for k, v in inputs.items()
+            }
+
+            logger.info("[extract_from_text] input_tokens=%s", inputs.get("input_ids", torch.tensor([])).shape[-1])
+
+            with torch.no_grad():
+                generated_ids = self._model.generate(
+                    **inputs,
+                    max_new_tokens=max_tokens or _get_max_new_tokens(),
+                )
+
+            input_ids = inputs["input_ids"]
+            generated_ids_trimmed = [
+                out_ids[len(in_ids):]
+                for in_ids, out_ids in zip(input_ids, generated_ids)
+            ]
+            output_text = self._processor.batch_decode(
+                generated_ids_trimmed,
+                skip_special_tokens=True,
+                clean_up_tokenization_spaces=False,
+            )
+
+            logger.info("[extract_from_text] concluído: %dms", int((time.monotonic() - t0) * 1000))
+            return output_text[0]
+
+        except RuntimeError:
+            raise
+        except Exception as exc:
+            raise ValueError(f"Erro ao processar texto: {exc}") from exc
 
     @property
     def is_available(self) -> bool:

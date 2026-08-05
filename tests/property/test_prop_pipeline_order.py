@@ -3,7 +3,7 @@
 """
 Property 4: Ordem, cardinalidade e argumentos das invocações do Pipeline
 
-Para qualquer rota em {POST /analisarImagem, POST /descreverImagem}, qualquer
+Para qualquer rota em {POST /extrairTextoImagem, POST /descreverImagem}, qualquer
 entrada e qualquer ponto de interrupção do Pipeline, a sequência registrada
 de invocações é um prefixo da sequência canônica
 `validate_image_extension → read_and_validate_size → validate_magic_bytes →
@@ -16,7 +16,7 @@ campos de formulário, parâmetros de consulta e cabeçalhos HTTP adicionais
 enviados; quando mais de uma validação de arquivo é violada simultaneamente,
 apenas as validações até a primeira falha são executadas; `extract_documents()`
 é invocado exatamente uma vez por requisição bem-sucedida de
-`/analisarImagem`, recebendo a string idêntica à retornada por
+`/extrairTextoImagem`, recebendo a string idêntica à retornada por
 `extract_text()`; e o argumento passado a `describe()` e a `extract_text()` é
 o caminho de um arquivo existente em disco no momento da invocação.
 
@@ -99,7 +99,7 @@ SPIED_FUNCTIONS = (
     "remove_temp_file",
 )
 
-ANALYSIS_ROUTE = "/analisarImagem"
+ANALYSIS_ROUTE = "/extrairTextoImagem"
 DESCRIPTION_ROUTE = "/descreverImagem"
 ROUTES = (ANALYSIS_ROUTE, DESCRIPTION_ROUTE)
 
@@ -440,7 +440,7 @@ def test_pipeline_order_cardinality_and_arguments(scenario_data):
             f"caminho SFW deveria produzir a sequência canônica completa: {names!r}"
         )
 
-        # extract_documents(): exatamente uma vez em /analisarImagem, com a
+        # extract_documents(): exatamente uma vez em /extrairTextoImagem, com a
         # string idêntica à retornada por extract_text() (R6.5).
         if route == ANALYSIS_ROUTE:
             assert len(document_extractor_calls) == 1, (

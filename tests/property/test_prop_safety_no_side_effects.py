@@ -3,7 +3,7 @@
 """
 Property 3: Nenhum efeito colateral antes de um SFW confirmado
 
-Para qualquer rota em `{POST /analisarImagem, POST /descreverImagem}` e qualquer
+Para qualquer rota em `{POST /extrairTextoImagem, POST /descreverImagem}` e qualquer
 requisição que não alcance um Gate de Segurança concluído com sucesso e com
 categoria `"sfw"` — falha de validação de arquivo, classificação como Conteúdo
 Sensível, ou qualquer modo de falha do Gate — ao final da requisição o número
@@ -76,7 +76,7 @@ invalid_image_bytes = st.binary(min_size=0, max_size=64).filter(
     )
 )  # inclui b""
 
-ANALYSIS_ROUTE = "/analisarImagem"
+ANALYSIS_ROUTE = "/extrairTextoImagem"
 DESCRIPTION_ROUTE = "/descreverImagem"
 ROUTES = (ANALYSIS_ROUTE, DESCRIPTION_ROUTE)
 

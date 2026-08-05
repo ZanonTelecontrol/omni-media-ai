@@ -11,7 +11,7 @@
 """
 Property 1: `"sensivel": false` implica Gate concluído com sucesso e SFW
 
-Para qualquer rota em {POST /analisarImagem, POST /descreverImagem} e
+Para qualquer rota em {POST /extrairTextoImagem, POST /descreverImagem} e
 qualquer resultado do Gate de Segurança — classificação SFW, classificação
 sensível, exceção de qualquer tipo, `is_available` igual a `False`, estouro
 do tempo limite, saturação do pool de admissão ou retorno malformado — se o
@@ -44,7 +44,7 @@ from app.routes.vision import router as vision_router
 # reaproveitados do padrão já usado em test_prop_response_analysis.py.
 VALID_JPEG_BYTES = b"\xFF\xD8\xFF" + b"\x00" * 16
 
-ROUTES = ("/analisarImagem", "/descreverImagem")
+ROUTES = ("/extrairTextoImagem", "/descreverImagem")
 
 # Valores originais, capturados uma única vez no import do módulo, para que
 # cada exemplo do Hypothesis possa restaurar o estado do gate antes de
@@ -219,7 +219,7 @@ def test_sensivel_false_implies_gate_sfw(monkeypatch, route, outcome):
 """
 Property 2: Toda falha do Gate produz exatamente uma resposta 503 fail-closed
 
-Para qualquer rota em {POST /analisarImagem, POST /descreverImagem} e
+Para qualquer rota em {POST /extrairTextoImagem, POST /descreverImagem} e
 qualquer modo de falha do Gate de Segurança — exceção arbitrária (incluindo
 `MemoryError`), serviço indisponível, timeout, saturação do pool de admissão
 ou retorno malformado de `classify()` (categoria fora do conjunto válido,

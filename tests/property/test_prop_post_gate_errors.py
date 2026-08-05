@@ -2,7 +2,7 @@
 #
 # Property 11: Qualquer exceção pós-Gate resulta em 500, e nunca em 503
 #
-# Para qualquer rota em {POST /analisarImagem, POST /descreverImagem} e qualquer
+# Para qualquer rota em {POST /extrairTextoImagem, POST /descreverImagem} e qualquer
 # subclasse de Exception levantada por OcrService.extract_text(), por
 # extract_documents() ou por VisionService.describe() após a imagem ter sido
 # classificada como "sfw", a resposta tem status 500 com corpo cujo conjunto de
@@ -13,7 +13,7 @@
 #
 # Property 12: Falha de gravação em disco resulta em 507
 #
-# Para qualquer rota em {POST /analisarImagem, POST /descreverImagem} e
+# Para qualquer rota em {POST /extrairTextoImagem, POST /descreverImagem} e
 # qualquer subclasse de OSError levantada por save_temp_file(), a resposta tem
 # status 507 com corpo cujo conjunto de chaves é exatamente
 # {success, sensivel, error}, com success igual a false, sensivel igual a
@@ -64,9 +64,9 @@ os_error_classes = st.sampled_from([OSError, PermissionError, FileNotFoundError,
 # --- Casos (rota, colaborador, status esperado, estratégia de exceção) -----
 
 CASES = [
-    ("/analisarImagem", "save_temp_file", 507, os_error_classes),
-    ("/analisarImagem", "extract_text", 500, exception_classes),
-    ("/analisarImagem", "extract_documents", 500, exception_classes),
+    ("/extrairTextoImagem", "save_temp_file", 507, os_error_classes),
+    ("/extrairTextoImagem", "extract_text", 500, exception_classes),
+    ("/extrairTextoImagem", "extract_documents", 500, exception_classes),
     ("/descreverImagem", "save_temp_file", 507, os_error_classes),
     ("/descreverImagem", "describe", 500, exception_classes),
 ]
@@ -83,7 +83,7 @@ case_and_exception_class = st.sampled_from(CASES).flatmap(_case_with_exception)
 
 def _build_app(route: str):
     """Monta uma app FastAPI isolada com apenas o router da rota sob teste."""
-    if route == "/analisarImagem":
+    if route == "/extrairTextoImagem":
         from app.routes.analysis import router
     else:
         from app.routes.vision import router
@@ -122,7 +122,7 @@ def test_p11_p12_post_gate_errors_500_or_507_never_503(case_and_exc, message):
     (route, collaborator, expected_status, _exc_strategy), exc_class = case_and_exc
     exc = exc_class(message)
 
-    module_name = "app.routes.analysis" if route == "/analisarImagem" else "app.routes.vision"
+    module_name = "app.routes.analysis" if route == "/extrairTextoImagem" else "app.routes.vision"
 
     app, ocr_service_mock, vision_service_mock = _build_app(route)
 
@@ -141,7 +141,7 @@ def test_p11_p12_post_gate_errors_500_or_507_never_503(case_and_exc, message):
             mock_save.return_value = FAKE_TEMP_PATH
 
         mock_extract_docs = None
-        if route == "/analisarImagem":
+        if route == "/extrairTextoImagem":
             mock_extract_docs = stack.enter_context(patch("app.routes.analysis.extract_documents"))
             if collaborator == "extract_documents":
                 mock_extract_docs.side_effect = exc

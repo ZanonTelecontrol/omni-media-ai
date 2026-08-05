@@ -32,13 +32,13 @@ def _processing_error_response(status_code: int) -> JSONResponse:
     )
 
 
-@router.post("/analisarImagem")
-async def analisar_imagem(
+@router.post("/extrairTextoImagem")
+async def extrair_texto_imagem(
     request: Request,
     image: UploadFile | None = File(default=None),
 ) -> JSONResponse:
     """
-    POST /analisarImagem
+    POST /extrairTextoImagem
 
     Recebe arquivo de imagem, executa o Gate de Segurança e, se a imagem for
     segura, executa OCR, classifica o Tipo de Imagem e extrai CPF/CNPJ/RG.
@@ -87,10 +87,11 @@ async def analisar_imagem(
         # Exatamente uma invocação, com a string exata do OCR (R6.5).
         documentos = extract_documents(texto)
         logger.info(
-            "Extração de documentos concluída: cpf=%d cnpj=%d rg=%d",
+            "Extração de documentos concluída: cpf=%d cnpj=%d rg=%d cartao=%d",
             len(documentos.get("cpf", [])),
             len(documentos.get("cnpj", [])),
             len(documentos.get("rg", [])),
+            len(documentos.get("cartao", [])),
         )
 
         tipo = classify_image_type(texto, documentos, get_ocr_document_min_chars())

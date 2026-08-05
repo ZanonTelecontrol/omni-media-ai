@@ -8,7 +8,7 @@ API FastAPI para análise de imagens e transcrição de áudio, operando complet
 
 A API expõe duas rotas para imagens:
 
-- **`POST /analisarImagem`** — caminho rápido, para uso em toda requisição. Executa OCR, classifica o Tipo de Imagem (`"documento"` ou `"imagem"`) e extrai CPF, CNPJ e RG quando aplicável.
+- **`POST /extrairTextoImagem`** — caminho rápido, para uso em toda requisição. Executa OCR, classifica o Tipo de Imagem (`"documento"` ou `"imagem"`) e extrai CPF, CNPJ e RG quando aplicável.
 - **`POST /descreverImagem`** — caminho lento, sob demanda. Gera uma descrição textual detalhada da imagem usando o modelo multimodal **Qwen2.5-VL-3B-Instruct**. Substitui a antiga rota `POST /transcreverImagem`, que não existe mais (retorna 404).
 
 Antes de qualquer outro processamento, **as duas rotas aplicam o Gate de Segurança**: os bytes da imagem são classificados em memória pelo SafetyService (SFW, NSFW ou NSFL) e, caso o conteúdo seja considerado sensível, a imagem nunca é gravada em disco nem processada por OCR ou pelo modelo de descrição. A verificação é feita **server-side, em toda requisição, de forma stateless** — nenhum resultado de classificação é reaproveitado entre chamadas, então cada rota reclassifica a imagem de forma independente, mesmo que o cliente já tenha chamado a outra rota antes.
@@ -17,7 +17,7 @@ Antes de qualquer outro processamento, **as duas rotas aplicam o Gate de Seguran
 
 ### Dependência de sistema (OCR)
 
-O `POST /analisarImagem` depende do Tesseract para extrair texto das imagens. Instale o pacote e o idioma português antes de iniciar a aplicação:
+O `POST /extrairTextoImagem` depende do Tesseract para extrair texto das imagens. Instale o pacote e o idioma português antes de iniciar a aplicação:
 
 ```bash
 sudo apt install tesseract-ocr tesseract-ocr-por
@@ -110,7 +110,7 @@ A API ficará disponível em `http://localhost:8000`. O modelo é carregado auto
 Envie uma imagem via `multipart/form-data` usando o campo `image` (formatos aceitos: `jpg`, `jpeg`, `png`, `webp`; tamanho máximo: 100 MB):
 
 ```bash
-curl -X POST http://localhost:8000/analisarImagem \
+curl -X POST http://localhost:8000/extrairTextoImagem \
   -F "image=@/path/to/imagem.jpg"
 ```
 
@@ -123,7 +123,7 @@ curl -X POST http://localhost:8000/descreverImagem \
 
 ### Exemplos de resposta
 
-**`/analisarImagem` — imagem segura (HTTP 200)**
+**`/extrairTextoImagem` — imagem segura (HTTP 200)**
 
 ```json
 {
@@ -137,7 +137,7 @@ curl -X POST http://localhost:8000/descreverImagem \
 }
 ```
 
-**`/analisarImagem` — conteúdo sensível (HTTP 200)**
+**`/extrairTextoImagem` — conteúdo sensível (HTTP 200)**
 
 ```json
 {

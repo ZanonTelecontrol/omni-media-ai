@@ -104,6 +104,7 @@ async def analisar_imagem(
                 "cpf": documentos.get("cpf", []),
                 "cnpj": documentos.get("cnpj", []),
                 "rg": documentos.get("rg", []),
+                "cartao": documentos.get("cartao", []),
             }
         )
 

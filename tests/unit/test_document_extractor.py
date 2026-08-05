@@ -28,7 +28,7 @@ def _result(text: str):
     """Atalho que garante que extract_documents sempre retorna o dict esperado."""
     result = extract_documents(text)
     assert isinstance(result, dict)
-    assert set(result.keys()) == {"cpf", "cnpj", "rg"}
+    assert set(result.keys()) == {"cpf", "cnpj", "rg", "cartao"}
     return result
 
 
@@ -255,3 +255,68 @@ class TestDeduplicacao:
         texto = "RG: 12.345.678-9 e também 123456789."
         r = _result(texto)
         assert r["rg"].count("123456789") == 1
+
+
+# ---------------------------------------------------------------------------
+# Cartão de crédito/débito
+# ---------------------------------------------------------------------------
+
+
+class TestCartao:
+    def test_cartao_visa_16_digitos_separados(self):
+        """Número Visa 4-4-4-4 com espaços deve ser extraído e mascarado."""
+        r = _result("Cartão: 4539 1488 0343 6467")
+        assert len(r["cartao"]) == 1
+        assert r["cartao"][0].endswith("6467")
+        assert "4539" not in r["cartao"][0]
+
+    def test_cartao_mastercard_com_hifens(self):
+        """Número Mastercard com hífens deve ser extraído e mascarado."""
+        r = _result("Número: 5425-2334-3010-9903")
+        assert len(r["cartao"]) == 1
+        assert r["cartao"][0].endswith("9903")
+
+    def test_cartao_amex_4_6_5(self):
+        """Número Amex no formato 4-6-5 deve ser extraído e mascarado."""
+        r = _result("AMEX: 3714 496353 98431")
+        assert len(r["cartao"]) == 1
+        assert r["cartao"][0].endswith("8431")
+
+    def test_cartao_contiguo_16_digitos(self):
+        """PAN de 16 dígitos contíguos válido por Luhn deve ser extraído."""
+        r = _result("PAN: 4532015112830366")
+        assert len(r["cartao"]) == 1
+        assert r["cartao"][0].endswith("0366")
+
+    def test_cartao_invalido_luhn_rejeitado(self):
+        """Número com checksum de Luhn inválido não deve ser retornado."""
+        # 4532015112830367 — último dígito alterado, Luhn inválido
+        r = _result("PAN: 4532015112830367")
+        assert r["cartao"] == []
+
+    def test_cartao_ausente_retorna_lista_vazia(self):
+        """Texto sem número de cartão deve retornar lista vazia."""
+        r = _result("Nenhum cartão aqui.")
+        assert r["cartao"] == []
+
+    def test_cartao_mascarado_ultimos_quatro_visiveis(self):
+        """Apenas os últimos 4 dígitos devem ser visíveis na máscara."""
+        r = _result("4539 1488 0343 6467")
+        assert len(r["cartao"]) == 1
+        pan = r["cartao"][0].replace(" ", "").replace("*", "")
+        assert pan == "6467"
+
+    def test_cartao_duplicado_aparece_uma_vez(self):
+        """O mesmo PAN repetido no texto deve aparecer uma única vez."""
+        r = _result("4539 1488 0343 6467 e novamente 4539148803436467")
+        assert len(r["cartao"]) == 1
+
+    def test_cartao_nao_contamina_cpf(self):
+        """Dígitos do PAN não devem ser extraídos como CPF."""
+        r = _result("Cartão: 4539 1488 0343 6467")
+        assert r["cpf"] == []
+
+    def test_texto_vazio_retorna_cartao_vazio(self):
+        """String vazia deve retornar cartao vazio sem exceção."""
+        r = _result("")
+        assert r["cartao"] == []

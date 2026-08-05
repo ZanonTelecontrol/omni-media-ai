@@ -10,10 +10,34 @@ import re
 #
 # Ordem de aplicação: CNPJ ANTES de CPF para evitar que 14 dígitos sejam
 # capturados como CPF de 11 + dígitos extras.
+#
+# Cartão de crédito/débito: processado ANTES de CPF/CNPJ/RG para que grupos
+# de dígitos pertencentes ao PAN não sejam capturados como outros documentos.
 # ---------------------------------------------------------------------------
 
+# Cartão de crédito/débito — PAN (Primary Account Number).
+# Formatos aceitos:
+#   - 4 grupos de 4 dígitos separados por espaço ou hífen  (padrão Visa/Master/Elo/Hiper)
+#   - 4-6-5 dígitos separados por espaço ou hífen           (Amex: 15 dígitos)
+#   - 15–19 dígitos contíguos (sem separador)
+#
+# Nota: PANs de 13–14 dígitos contíguos são excluídos do padrão sem separador
+# para evitar colisão com CPF (11 dígitos) e CNPJ (14 dígitos). Esses comprimentos
+# ainda são capturados quando escritos com separadores (espaço/hífen).
+# Após extração aplicamos validação de Luhn para descartar falsos positivos.
+_CARD_RE = re.compile(
+    r"(?<!\d)"
+    r"("
+    r"\d{4}[\s\-]\d{6}[\s\-]\d{5}"            # Amex: 4-6-5 (15 dígitos)
+    r"|"
+    r"\d{4}[\s\-]\d{4}[\s\-]\d{4}[\s\-]\d{4}" # 4-4-4-4 (16 dígitos)
+    r"|"
+    r"\d{15,19}"                                # contíguo apenas 15–19 dígitos
+    r")"
+    r"(?!\d)"
+)
+
 # CNPJ: 14 dígitos, aceita pontuação completa ou parcial.
-# Formatos: XX.XXX.XXX/XXXX-XX | XXXXXXXXXXXXXX | variações com pontuação parcial.
 _CNPJ_RE = re.compile(
     r"(?<!\d)"
     r"(\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2})"
@@ -39,6 +63,28 @@ _RG_RE = re.compile(
 def _normalize_cpf_cnpj(match: str) -> str:
     """Remove toda pontuação, retorna apenas os dígitos."""
     return re.sub(r"\D", "", match)
+
+
+def _normalize_card(match: str) -> str:
+    """Remove espaços e hífens, retorna apenas os dígitos do PAN."""
+    return re.sub(r"[\s\-]", "", match)
+
+
+def _luhn_valid(number: str) -> bool:
+    """
+    Valida o número de cartão pelo algoritmo de Luhn.
+    Retorna True se o dígito verificador estiver correto.
+    """
+    digits = [int(d) for d in number]
+    digits.reverse()
+    total = 0
+    for i, d in enumerate(digits):
+        if i % 2 == 1:
+            d *= 2
+            if d > 9:
+                d -= 9
+        total += d
+    return total % 10 == 0
 
 
 def _normalize_rg(match: str) -> str:
@@ -110,38 +156,53 @@ def _normalize_spoken(text: str) -> str:
 
 def extract_documents(text: str) -> dict[str, list[str]]:
     """
-    Extrai CPF, CNPJ e RG do texto usando expressões regulares.
+    Extrai CPF, CNPJ, RG e números de cartão de crédito/débito do texto.
 
     Antes de aplicar as regexes, o texto é pré-processado por _normalize_spoken()
     para converter documentos ditados verbalmente (ex: "400, 439, 538, 20") para
     o formato pontuado padrão. O texto original retornado na resposta HTTP não é
     alterado — apenas o texto interno usado na extração é normalizado.
 
+    O PAN do cartão é validado pelo algoritmo de Luhn para eliminar falsos
+    positivos. Os dígitos do cartão são mascarados na forma "XXXX XXXX XXXX 1234"
+    (últimos 4 visíveis) antes de serem incluídos na resposta.
+
     Args:
         text: Texto transcrito (pode ser vazio).
 
     Returns:
-        Dicionário com exatamente as chaves "cpf", "cnpj", "rg",
-        cada uma mapeando para lista de strings normalizadas
-        (somente dígitos; X maiúsculo para RG), deduplicadas e ordenadas
-        por primeira ocorrência no texto. Nunca levanta exceção para entrada str.
+        Dicionário com exatamente as chaves "cpf", "cnpj", "rg", "cartao",
+        cada uma mapeando para lista de strings normalizadas, deduplicadas e
+        ordenadas por primeira ocorrência no texto. Nunca levanta exceção para
+        entrada str.
     """
     # Normaliza formatos ditados verbalmente antes de aplicar as regexes
     normalized_text = _normalize_spoken(text)
 
+    # --- Cartão (processado primeiro para limpar os dígitos do texto) ---
+    card_matches = _CARD_RE.findall(normalized_text)
+    card_digits = [_normalize_card(m) for m in card_matches]
+    # Filtra pelo Luhn e comprimento válido (13–19)
+    valid_cards = [d for d in card_digits if 13 <= len(d) <= 19 and _luhn_valid(d)]    # Mascara: mantém apenas os últimos 4 dígitos visíveis
+    masked_cards = _dedupe_ordered([
+        f"{'*' * (len(d) - 4)} {d[-4:]}" for d in valid_cards
+    ])
+
+    # Remove os trechos de cartão do texto antes de extrair outros documentos
+    # para evitar que grupos do PAN sejam capturados como CPF/CNPJ/RG.
+    text_no_card = _CARD_RE.sub(lambda m: " " * len(m.group(0)), normalized_text)
+
     # --- CNPJ (processado antes do CPF para evitar sobreposição) ---
-    cnpj_raw = _CNPJ_RE.findall(normalized_text)
+    cnpj_raw = _CNPJ_RE.findall(text_no_card)
     cnpj_list = _dedupe_ordered([_normalize_cpf_cnpj(m) for m in cnpj_raw])
 
     # --- CPF ---
-    # Para evitar que trechos já capturados como CNPJ sejam relidos como CPF,
-    # substituímos os matches de CNPJ por espaços antes de buscar CPF.
-    text_for_cpf = _CNPJ_RE.sub(lambda m: " " * len(m.group(0)), normalized_text)
+    text_for_cpf = _CNPJ_RE.sub(lambda m: " " * len(m.group(0)), text_no_card)
     cpf_raw = _CPF_RE.findall(text_for_cpf)
     cpf_list = _dedupe_ordered([_normalize_cpf_cnpj(m) for m in cpf_raw])
 
     # --- RG ---
-    rg_raw = _RG_RE.findall(normalized_text)
+    rg_raw = _RG_RE.findall(text_no_card)
     rg_list = _dedupe_ordered([_normalize_rg(m) for m in rg_raw])
 
-    return {"cpf": cpf_list, "cnpj": cnpj_list, "rg": rg_list}
+    return {"cpf": cpf_list, "cnpj": cnpj_list, "rg": rg_list, "cartao": masked_cards}

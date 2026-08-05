@@ -26,7 +26,7 @@ TYPE_DOCUMENT = "documento"
 TYPE_IMAGE = "imagem"
 
 # Chaves consultadas em `documents`, na ordem do Extrator de Documentos.
-_DOCUMENT_KEYS = ("cpf", "cnpj", "rg")
+_DOCUMENT_KEYS = ("cpf", "cnpj", "rg", "cartao")
 
 
 def count_alnum_ptbr(text: str) -> int:

@@ -42,6 +42,9 @@ async def descrever_imagem(
     request: Request,
     image: UploadFile | None = File(default=None),
     tasks: Annotated[str | None, Form()] = None,
+    detalhado: Annotated[str | None, Form()] = None,
+    max_image_size: Annotated[int | None, Form()] = None,
+    max_tokens: Annotated[int | None, Form()] = None,
 ) -> JSONResponse:
     """
     POST /descreverImagem
@@ -50,7 +53,14 @@ async def descrever_imagem(
       - image: arquivo de imagem (jpg, jpeg, png, webp, máx 100 MB)
       - tasks: JSON string com lista de campos a analisar, ex: ["produtos","danos"]
                Campos disponíveis: objetos, pessoas, produtos, marcas, acoes, danos, textos
-               Se omitido, retorna todos os campos.
+               Se omitido, retorna descrição completa em texto.
+      - detalhado: "true" (padrão) extrai os dados completos de cada campo.
+                   "false" retorna apenas true/false indicando se o campo existe na imagem.
+                   Ignorado quando tasks não é fornecido.
+      - max_image_size: resolução máxima da imagem antes de enviar ao modelo (px).
+                        Sobrescreve VISION_MAX_IMAGE_SIZE do .env para esta requisição.
+      - max_tokens: número máximo de tokens gerados na resposta.
+                    Sobrescreve VISION_MAX_NEW_TOKENS do .env para esta requisição.
 
     Returns:
         200: {"success": true, "sensivel": false, "resultado": {...}}
@@ -72,6 +82,9 @@ async def descrever_imagem(
                 status_code=400,
                 content={"success": False, "error": "Campo 'tasks' deve ser um JSON array, ex: [\"produtos\",\"danos\"]"},
             )
+
+    # Parseia o campo detalhado: aceita "false"/"0"/"no" como False, qualquer outro valor como True
+    _detalhado = detalhado is None or detalhado.strip().lower() not in ("false", "0", "no")
     temp_path: Path | None = None
     t0 = time.monotonic()
     logger.info("[T0] request recebida")
@@ -107,7 +120,13 @@ async def descrever_imagem(
         logger.info("[T2] arquivo temporário salvo: %dms | path=%s", _ms(t0), temp_path)
 
         vision_service = request.app.state.vision_service
-        resposta_bruta = vision_service.describe(str(temp_path), task_list)
+        resposta_bruta = vision_service.describe(
+            str(temp_path),
+            task_list,
+            detalhado=_detalhado,
+            max_image_size=max_image_size,
+            max_tokens=max_tokens,
+        )
 
         logger.info("[T7] resposta do modelo recebida e parseada: %dms", _ms(t0))
 
@@ -115,12 +134,20 @@ async def descrever_imagem(
             logger.error("VisionService retornou resposta vazia")
             return _processing_error_response(500)
 
-        # Tenta parsear como JSON; se falhar, devolve como string bruta em "descricao"
+        # Tenta parsear como JSON; se falhar:
+        # - com tasks: retorna 500 (o modelo deveria ter gerado JSON estruturado)
+        # - sem tasks: devolve o texto bruto (resposta descritiva é esperada)
         try:
-            # Remove possíveis marcações de bloco de código que alguns modelos inserem
             texto_limpo = resposta_bruta.strip()
+            # Remove blocos de código que o modelo pode inserir:
+            # ```json ... ```, ``` ... ```, ou apenas ``` no início
             if texto_limpo.startswith("```"):
-                texto_limpo = texto_limpo.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+                # Remove a linha de abertura (ex: "```json" ou "```")
+                texto_limpo = texto_limpo.split("\n", 1)[-1]
+                # Remove o fechamento ``` no final, se presente
+                if "```" in texto_limpo:
+                    texto_limpo = texto_limpo.rsplit("```", 1)[0]
+                texto_limpo = texto_limpo.strip()
             resultado = json.loads(texto_limpo)
         except (json.JSONDecodeError, ValueError):
             logger.warning("Resposta do modelo não é JSON válido, retornando como texto bruto")

@@ -1,11 +1,13 @@
 import json
 import logging
-import time
 import os
+import time
 from pathlib import Path
-from transformers import Qwen2_5_VLForConditionalGeneration, AutoProcessor
-from qwen_vl_utils import process_vision_info
+
+import torch
 from PIL import Image
+from qwen_vl_utils import process_vision_info
+from transformers import AutoProcessor, Qwen2_5_VLForConditionalGeneration
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +45,10 @@ _DEFAULT_MAX_IMAGE_SIZE = 384
 # Número máximo de tokens gerados — configurável via VISION_MAX_NEW_TOKENS
 _DEFAULT_MAX_NEW_TOKENS = 128
 
+# Número de threads de inferência — configurável via VISION_NUM_THREADS
+# Padrão: todos os núcleos físicos disponíveis
+_DEFAULT_NUM_THREADS = os.cpu_count() or 4
+
 
 def _get_max_image_size() -> int:
     try:
@@ -60,12 +66,13 @@ def _get_max_new_tokens() -> int:
         return _DEFAULT_MAX_NEW_TOKENS
 
 
-def _resize_image(image_path: str) -> None:
+def _resize_image(image_path: str, override_size: int | None = None) -> None:
     """
-    Redimensiona a imagem in-place caso exceda VISION_MAX_IMAGE_SIZE.
+    Redimensiona a imagem in-place caso exceda o tamanho máximo.
     Usa thumbnail para preservar proporção.
+    override_size tem precedência sobre VISION_MAX_IMAGE_SIZE.
     """
-    size = _get_max_image_size()
+    size = override_size if override_size is not None else _get_max_image_size()
     img = Image.open(image_path)
     if img.width > size or img.height > size:
         img.thumbnail((size, size), Image.LANCZOS)
@@ -85,18 +92,38 @@ class VisionService:
         self._processor = None
 
     @staticmethod
-    def build_prompt(tasks: list[str] | None) -> str:
+    def build_prompt(tasks: list[str] | None, detalhado: bool = True) -> str:
         """
         Gera o prompt a partir das tasks solicitadas.
 
         - Se tasks for None ou vazia: retorna o prompt descritivo padrão (legado).
-        - Se tasks for fornecido: gera um prompt JSON dinâmico com todos os itens
-          da lista, incluindo campos livres não presentes em TASK_FIELDS.
+        - Se tasks for fornecido e detalhado=True: gera prompt JSON com os dados completos.
+        - Se tasks for fornecido e detalhado=False: gera prompt de detecção simples,
+          retornando apenas true/false por campo (sem extrair informações).
         """
         if not tasks:
             return DEFAULT_PROMPT
 
-        fields_json = ",\n  ".join(f'"{t}": []' for t in tasks)
+        if not detalhado:
+            fields_json = ",\n  ".join(f'"{t}": false' for t in tasks)
+            fields_desc = "\n".join(
+                f"- {t}: true se existir na imagem, false se não existir" for t in tasks
+            )
+            return (
+                "Analise a imagem e retorne apenas um JSON válido, sem texto adicional.\n\n"
+                f"{{\n  {fields_json}\n}}\n\n"
+                f"Campos a verificar (responda apenas true ou false para cada):\n{fields_desc}\n\n"
+                "Regras:\n"
+                "- Responda true se o elemento estiver presente na imagem.\n"
+                "- Responda false se o elemento não estiver presente.\n"
+                "- Não descreva, não extraia dados, apenas detecte presença.\n"
+                "- Responda apenas com o JSON."
+            )
+
+        def _default_value(t: str) -> str:
+            # Todos os campos usam [] para suportar múltiplos itens (ex: vários cartões)
+            return "[]"
+        fields_json = ",\n  ".join(f'"{t}": {_default_value(t)}' for t in tasks)
         fields_desc = "\n".join(
             f"- {t}: {TASK_FIELDS[t]}" if t in TASK_FIELDS else f"- {t}: {t}"
             for t in tasks
@@ -110,7 +137,9 @@ class VisionService:
             "- Não explique seu raciocínio.\n"
             "- Não faça introduções.\n"
             "- Não escreva frases desnecessárias.\n"
-            "- Use listas curtas com strings simples.\n"
+            "- Cada campo é uma lista. Se houver um item, retorne lista com um elemento.\n"
+            "- Se houver múltiplos itens do mesmo tipo, retorne todos na lista.\n"
+            "- Cada item da lista pode ser uma string simples ou um objeto, conforme o campo.\n"
             "- Se um campo não existir na imagem, retorne [].\n"
             "- Responda apenas com o JSON."
         )
@@ -134,14 +163,18 @@ class VisionService:
             logger.exception("Falha ao carregar o modelo Vision '%s'.", MODEL_NAME)
             raise RuntimeError(f"Falha ao carregar o modelo: {exc}") from exc
 
-    def describe(self, image_path: str, tasks: list[str] | None = None) -> str:
+    def describe(self, image_path: str, tasks: list[str] | None = None, detalhado: bool = True, max_image_size: int | None = None, max_tokens: int | None = None) -> str:
         """
         Gera análise da imagem no caminho informado.
 
         Args:
             image_path: caminho para o arquivo de imagem.
             tasks: lista de campos a analisar (ex: ["produtos", "danos"]).
-                   Se None ou vazia, usa DEFAULT_TASKS (todos os campos).
+                   Se None ou vazia, usa o prompt descritivo padrão.
+            detalhado: se True (padrão), extrai os dados completos de cada campo.
+                       Se False, retorna apenas true/false indicando presença de cada campo.
+            max_image_size: resolução máxima da imagem (px). Se None, usa VISION_MAX_IMAGE_SIZE.
+            max_tokens: número máximo de tokens gerados. Se None, usa VISION_MAX_NEW_TOKENS.
 
         Returns:
             String JSON com os campos solicitados, ou string bruta se o modelo
@@ -157,10 +190,10 @@ class VisionService:
             t0 = time.monotonic()
 
             # T3 — redimensionamento da imagem
-            _resize_image(image_path)
+            _resize_image(image_path, override_size=max_image_size)
             logger.info("[T3] resize concluído: %dms", int((time.monotonic() - t0) * 1000))
 
-            prompt = self.build_prompt(tasks or None)
+            prompt = self.build_prompt(tasks or None, detalhado=detalhado)
 
             messages = [
                 {
@@ -189,7 +222,7 @@ class VisionService:
                         int((t4 - t0) * 1000),
                         getattr(inputs.input_ids, 'shape', ['?'])[-1])
 
-            generated_ids = self._model.generate(**inputs, max_new_tokens=_get_max_new_tokens())
+            generated_ids = self._model.generate(**inputs, max_new_tokens=max_tokens or _get_max_new_tokens())
 
             # T5/T6 — geração concluída (síncrono: T5 == T6)
             t56 = time.monotonic()

@@ -74,5 +74,5 @@ def test_p1_response_200_structurally_correct(image_content, description):
     body = response.json()
     assert body["success"] is True
     assert body["sensivel"] is False
-    assert isinstance(body["descricao"], str)
-    assert len(body["descricao"]) > 0
+    assert "resultado" in body
+    assert body["resultado"] is not None

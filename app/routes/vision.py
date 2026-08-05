@@ -1,7 +1,10 @@
+import json
 import logging
+import time
 from pathlib import Path
+from typing import Annotated
 
-from fastapi import APIRouter, File, Request, UploadFile
+from fastapi import APIRouter, File, Form, Request, UploadFile
 from fastapi.responses import JSONResponse
 
 from app.utils.error_handlers import MSG_IMAGE_ERROR, MSG_IMAGE_INVALID
@@ -11,6 +14,11 @@ from app.utils.upload_handler import read_and_validate_size, remove_temp_file, s
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _ms(t0: float) -> int:
+    """Milissegundos desde t0."""
+    return int((time.monotonic() - t0) * 1000)
 
 
 def _invalid_file_response() -> JSONResponse:
@@ -33,22 +41,40 @@ def _processing_error_response(status_code: int) -> JSONResponse:
 async def descrever_imagem(
     request: Request,
     image: UploadFile | None = File(default=None),
+    tasks: Annotated[str | None, Form()] = None,
 ) -> JSONResponse:
     """
     POST /descreverImagem
 
-    Recebe arquivo de imagem, executa o Gate de Segurança e, se a imagem for
-    segura, gera a descrição textual pelo VisionService existente.
+    Parâmetros (multipart/form-data):
+      - image: arquivo de imagem (jpg, jpeg, png, webp, máx 100 MB)
+      - tasks: JSON string com lista de campos a analisar, ex: ["produtos","danos"]
+               Campos disponíveis: objetos, pessoas, produtos, marcas, acoes, danos, textos
+               Se omitido, retorna todos os campos.
 
     Returns:
-        200: {"success": true, "sensivel": false, "descricao": ...}
+        200: {"success": true, "sensivel": false, "resultado": {...}}
         200: {"success": true, "sensivel": true, "categoria": ..., "score": ...}
         400: {"success": false, "error": "Arquivo inválido."}
         500: {"success": false, "sensivel": false, "error": "Erro ao analisar a imagem."}
         503: {"success": false, "sensivel": true, "error": MSG_SAFETY_UNVERIFIED}
         507: {"success": false, "sensivel": false, "error": "Erro ao analisar a imagem."}
     """
+    # Parseia o campo tasks (JSON string) → lista de strings
+    task_list: list[str] | None = None
+    if tasks:
+        try:
+            parsed = json.loads(tasks)
+            if isinstance(parsed, list):
+                task_list = [str(t) for t in parsed]
+        except (json.JSONDecodeError, TypeError):
+            return JSONResponse(
+                status_code=400,
+                content={"success": False, "error": "Campo 'tasks' deve ser um JSON array, ex: [\"produtos\",\"danos\"]"},
+            )
     temp_path: Path | None = None
+    t0 = time.monotonic()
+    logger.info("[T0] request recebida")
     try:
         # --- Validation phase (no disk writes, no gate) ---
         # Ordem: extensão → tamanho (única leitura do UploadFile) → magic bytes.
@@ -59,6 +85,8 @@ async def descrever_imagem(
         except ValueError as exc:
             logger.warning("Validação de imagem falhou: %s", exc)
             return _invalid_file_response()
+
+        logger.info("[T1] download/leitura concluídos: %dms | tamanho=%d bytes", _ms(t0), len(content))
 
         # --- Gate de Segurança (R2.1, R2.9, R7.1 etapa 4) ---
         safety_service = request.app.state.safety_service
@@ -76,15 +104,32 @@ async def descrever_imagem(
             logger.exception("Falha de escrita em disco: %s", exc)
             return _processing_error_response(507)
 
-        vision_service = request.app.state.vision_service
-        descricao = vision_service.describe(str(temp_path))
+        logger.info("[T2] arquivo temporário salvo: %dms | path=%s", _ms(t0), temp_path)
 
-        if not descricao.strip():
-            logger.error("VisionService retornou descrição vazia")
+        vision_service = request.app.state.vision_service
+        resposta_bruta = vision_service.describe(str(temp_path), task_list)
+
+        logger.info("[T7] resposta do modelo recebida e parseada: %dms", _ms(t0))
+
+        if not resposta_bruta.strip():
+            logger.error("VisionService retornou resposta vazia")
             return _processing_error_response(500)
 
+        # Tenta parsear como JSON; se falhar, devolve como string bruta em "descricao"
+        try:
+            # Remove possíveis marcações de bloco de código que alguns modelos inserem
+            texto_limpo = resposta_bruta.strip()
+            if texto_limpo.startswith("```"):
+                texto_limpo = texto_limpo.split("\n", 1)[-1].rsplit("```", 1)[0].strip()
+            resultado = json.loads(texto_limpo)
+        except (json.JSONDecodeError, ValueError):
+            logger.warning("Resposta do modelo não é JSON válido, retornando como texto bruto")
+            resultado = resposta_bruta
+
+        logger.info("[T8] retorno ao cliente: %dms", _ms(t0))
+
         return JSONResponse(
-            content={"success": True, "sensivel": False, "descricao": descricao}
+            content={"success": True, "sensivel": False, "resultado": resultado}
         )
 
     except Exception:

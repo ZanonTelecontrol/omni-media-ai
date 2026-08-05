@@ -17,6 +17,11 @@ from app.utils.error_handlers import MSG_IMAGE_INVALID
 
 load_dotenv()  # carrega variáveis do .env antes do startup
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    datefmt="%H:%M:%S",
+)
 logger = logging.getLogger(__name__)
 
 @asynccontextmanager

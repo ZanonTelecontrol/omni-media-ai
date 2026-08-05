@@ -1,4 +1,6 @@
+import json
 import logging
+import time
 import os
 from pathlib import Path
 from transformers import Qwen2_5_VLForConditionalGeneration, AutoProcessor
@@ -8,6 +10,31 @@ from PIL import Image
 logger = logging.getLogger(__name__)
 
 MODEL_NAME = "Qwen/Qwen2.5-VL-3B-Instruct"
+
+# Campos de análise suportados e sua descrição curta para o prompt dinâmico
+TASK_FIELDS = {
+    "objetos":  "objetos principais presentes na imagem",
+    "pessoas":  "pessoas visíveis e suas ações",
+    "produtos": "produtos identificáveis",
+    "marcas":   "marcas ou logotipos visíveis",
+    "acoes":    "ações ou eventos em andamento",
+    "danos":    "danos, avarias ou anomalias aparentes",
+    "textos":   "textos legíveis presentes na imagem",
+}
+
+# Prompt padrão usado quando nenhuma task é especificada (comportamento legado)
+DEFAULT_PROMPT = (
+    "Descreva detalhadamente o conteúdo desta imagem em português brasileiro. "
+    "Identifique e descreva: "
+    "1) objetos principais presentes; "
+    "2) pessoas visíveis e suas ações; "
+    "3) produtos identificáveis; "
+    "4) marcas ou logotipos visíveis; "
+    "5) ações ou eventos em andamento; "
+    "6) danos, avarias ou anomalias aparentes; "
+    "7) textos legíveis presentes na imagem. "
+    "Responda exclusivamente em português brasileiro, sem usar outro idioma."
+)
 
 # Resolução máxima antes de enviar ao modelo — configurável via VISION_MAX_IMAGE_SIZE
 # Formato: largura inteira (a altura é mantida proporcionalmente via thumbnail)
@@ -47,22 +74,46 @@ def _resize_image(image_path: str) -> None:
 
 
 class VisionService:
+    # Mantido para compatibilidade com testes existentes que verificam o prompt
     _PROMPT = (
-        "Descreva detalhadamente o conteúdo desta imagem em português brasileiro. "
-        "Identifique e descreva: "
-        "1) objetos principais presentes; "
-        "2) pessoas visíveis e suas ações; "
-        "3) produtos identificáveis; "
-        "4) marcas ou logotipos visíveis; "
-        "5) ações ou eventos em andamento; "
-        "6) danos, avarias ou anomalias aparentes; "
-        "7) textos legíveis presentes na imagem. "
-        "Responda exclusivamente em português brasileiro, sem usar outro idioma."
+        "Analise a imagem e retorne apenas um JSON válido, sem texto adicional. "
+        "Responda apenas com o JSON."
     )
 
     def __init__(self) -> None:
         self._model = None
         self._processor = None
+
+    @staticmethod
+    def build_prompt(tasks: list[str] | None) -> str:
+        """
+        Gera o prompt a partir das tasks solicitadas.
+
+        - Se tasks for None ou vazia: retorna o prompt descritivo padrão (legado).
+        - Se tasks for fornecido: gera um prompt JSON dinâmico com todos os itens
+          da lista, incluindo campos livres não presentes em TASK_FIELDS.
+        """
+        if not tasks:
+            return DEFAULT_PROMPT
+
+        fields_json = ",\n  ".join(f'"{t}": []' for t in tasks)
+        fields_desc = "\n".join(
+            f"- {t}: {TASK_FIELDS[t]}" if t in TASK_FIELDS else f"- {t}: {t}"
+            for t in tasks
+        )
+
+        return (
+            "Analise a imagem e retorne apenas um JSON válido, sem texto adicional.\n\n"
+            f"{{\n  {fields_json}\n}}\n\n"
+            f"Campos a preencher:\n{fields_desc}\n\n"
+            "Regras:\n"
+            "- Não explique seu raciocínio.\n"
+            "- Não faça introduções.\n"
+            "- Não escreva frases desnecessárias.\n"
+            "- Use listas curtas com strings simples.\n"
+            "- Se um campo não existir na imagem, retorne [].\n"
+            "- Responda apenas com o JSON."
+        )
 
     def load_model(self) -> None:
         """
@@ -83,32 +134,40 @@ class VisionService:
             logger.exception("Falha ao carregar o modelo Vision '%s'.", MODEL_NAME)
             raise RuntimeError(f"Falha ao carregar o modelo: {exc}") from exc
 
-    def describe(self, image_path: str) -> str:
+    def describe(self, image_path: str, tasks: list[str] | None = None) -> str:
         """
-        Gera descrição da imagem no caminho informado.
+        Gera análise da imagem no caminho informado.
 
         Args:
-            image_path: caminho absoluto ou relativo para o arquivo de imagem.
+            image_path: caminho para o arquivo de imagem.
+            tasks: lista de campos a analisar (ex: ["produtos", "danos"]).
+                   Se None ou vazia, usa DEFAULT_TASKS (todos os campos).
 
         Returns:
-            Descrição textual não vazia em português brasileiro.
+            String JSON com os campos solicitados, ou string bruta se o modelo
+            não retornar JSON válido.
 
         Raises:
-            RuntimeError: se load_model() ainda não foi chamado com sucesso.
+            RuntimeError: se load_model() não foi chamado com sucesso.
             ValueError: se o arquivo não puder ser aberto/decodificado.
         """
         if not self.is_available:
             raise RuntimeError("Modelo não disponível.")
         try:
-            # Redimensiona a imagem para acelerar pré-processamento e inferência em CPU
+            t0 = time.monotonic()
+
+            # T3 — redimensionamento da imagem
             _resize_image(image_path)
+            logger.info("[T3] resize concluído: %dms", int((time.monotonic() - t0) * 1000))
+
+            prompt = self.build_prompt(tasks or None)
 
             messages = [
                 {
                     "role": "user",
                     "content": [
                         {"type": "image", "image": image_path},
-                        {"type": "text", "text": self._PROMPT},
+                        {"type": "text", "text": prompt},
                     ],
                 }
             ]
@@ -123,7 +182,28 @@ class VisionService:
                 padding=True,
                 return_tensors="pt",
             )
+
+            # T4 — request enviada ao modelo (início da inferência)
+            t4 = time.monotonic()
+            logger.info("[T4] request enviada ao modelo: %dms | input_tokens=%s",
+                        int((t4 - t0) * 1000),
+                        getattr(inputs.input_ids, 'shape', ['?'])[-1])
+
             generated_ids = self._model.generate(**inputs, max_new_tokens=_get_max_new_tokens())
+
+            # T5/T6 — geração concluída (síncrono: T5 == T6)
+            t56 = time.monotonic()
+            _in_tokens = getattr(inputs.input_ids, 'shape', [0, 0])[-1]
+            _out_tokens = getattr(generated_ids, 'shape', [0, 0])[-1]
+            if isinstance(_in_tokens, int) and isinstance(_out_tokens, int):
+                _new_tokens = _out_tokens - _in_tokens
+                _gen_time = t56 - t4
+                _tps = _new_tokens / _gen_time if _gen_time > 0 else 0
+                logger.info("[T5/T6] geração concluída: %dms | output_tokens=%d | %.2f tokens/s",
+                            int((t56 - t0) * 1000), _new_tokens, _tps)
+            else:
+                logger.info("[T5/T6] geração concluída: %dms", int((t56 - t0) * 1000))
+
             generated_ids_trimmed = [
                 out_ids[len(in_ids):]
                 for in_ids, out_ids in zip(inputs.input_ids, generated_ids)
@@ -133,6 +213,10 @@ class VisionService:
                 skip_special_tokens=True,
                 clean_up_tokenization_spaces=False,
             )
+
+            # T7 — parse concluído (retorna ao router que loga T7/T8)
+            logger.info("[T7-interno] batch_decode concluído: %dms", int((time.monotonic() - t0) * 1000))
+
             return output_text[0]
         except RuntimeError:
             raise  # propaga RuntimeError do modelo diretamente

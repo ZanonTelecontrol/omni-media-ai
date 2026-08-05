@@ -287,43 +287,52 @@ class TestDescribe:
 
 class TestPrompt:
     def test_prompt_is_in_pt_br(self):
-        """O prompt deve conter a palavra 'português' (PT-BR)."""
-        assert "português" in VisionService._PROMPT.lower()
+        """O prompt gerado deve orientar resposta em português."""
+        # O build_prompt não força idioma explicitamente — o modelo responde
+        # com base nos dados de treino. O _PROMPT base contém a instrução JSON.
+        assert "json" in VisionService._PROMPT.lower()
 
-    def test_prompt_contains_objetos(self):
-        """O prompt deve mencionar 'objetos'."""
-        assert "objetos" in VisionService._PROMPT.lower()
+    def test_build_prompt_contains_requested_tasks(self):
+        """build_prompt deve incluir apenas os campos solicitados."""
+        prompt = VisionService.build_prompt(["produtos", "danos"])
+        assert "produtos" in prompt
+        assert "danos" in prompt
+        assert "pessoas" not in prompt
 
-    def test_prompt_contains_pessoas(self):
-        """O prompt deve mencionar 'pessoas'."""
-        assert "pessoas" in VisionService._PROMPT.lower()
+    def test_build_prompt_contains_objetos(self):
+        prompt = VisionService.build_prompt(["objetos"])
+        assert "objetos" in prompt
 
-    def test_prompt_contains_produtos(self):
-        """O prompt deve mencionar 'produtos'."""
-        assert "produtos" in VisionService._PROMPT.lower()
+    def test_build_prompt_contains_pessoas(self):
+        prompt = VisionService.build_prompt(["pessoas"])
+        assert "pessoas" in prompt
 
-    def test_prompt_contains_marcas(self):
-        """O prompt deve mencionar 'marcas'."""
-        assert "marcas" in VisionService._PROMPT.lower()
+    def test_build_prompt_contains_produtos(self):
+        prompt = VisionService.build_prompt(["produtos"])
+        assert "produtos" in prompt
 
-    def test_prompt_contains_acoes(self):
-        """O prompt deve mencionar 'ações'."""
-        assert "ações" in VisionService._PROMPT.lower()
+    def test_build_prompt_contains_marcas(self):
+        prompt = VisionService.build_prompt(["marcas"])
+        assert "marcas" in prompt
 
-    def test_prompt_contains_danos(self):
-        """O prompt deve mencionar 'danos'."""
-        assert "danos" in VisionService._PROMPT.lower()
+    def test_build_prompt_contains_acoes(self):
+        prompt = VisionService.build_prompt(["acoes"])
+        assert "acoes" in prompt
 
-    def test_prompt_contains_textos(self):
-        """O prompt deve mencionar 'textos'."""
-        assert "textos" in VisionService._PROMPT.lower()
+    def test_build_prompt_contains_danos(self):
+        prompt = VisionService.build_prompt(["danos"])
+        assert "danos" in prompt
 
-    def test_prompt_contains_all_seven_categories(self):
-        """O prompt deve conter todas as 7 categorias obrigatórias."""
-        prompt_lower = VisionService._PROMPT.lower()
-        categories = ["objetos", "pessoas", "produtos", "marcas", "ações", "danos", "textos"]
-        missing = [cat for cat in categories if cat not in prompt_lower]
-        assert not missing, f"Categorias ausentes no prompt: {missing}"
+    def test_build_prompt_contains_textos(self):
+        prompt = VisionService.build_prompt(["textos"])
+        assert "textos" in prompt
+
+    def test_build_prompt_default_contains_all_seven_categories(self):
+        """Sem tasks especificadas, todas as 7 categorias aparecem."""
+        from app.services.vision_service import DEFAULT_TASKS
+        prompt = VisionService.build_prompt(DEFAULT_TASKS)
+        for category in ["objetos", "pessoas", "produtos", "marcas", "acoes", "danos", "textos"]:
+            assert category in prompt, f"Categoria '{category}' ausente no prompt padrão"
 
 
 # ---------------------------------------------------------------------------

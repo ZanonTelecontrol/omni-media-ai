@@ -20,3 +20,6 @@ MSG_INTERNAL_ERROR   = "Erro interno ao processar o áudio."
 MSG_IMAGE_INVALID    = "Arquivo inválido."
 MSG_IMAGE_ERROR      = "Erro ao analisar a imagem."
 MSG_VISION_UNAVAIL   = "Serviço de visão indisponível. Tente novamente em instantes."
+
+# Gate de Segurança: mensagem única para qualquer falha de verificação (fail-closed)
+MSG_SAFETY_UNVERIFIED = "Não foi possível verificar a segurança da imagem. Exibição bloqueada."

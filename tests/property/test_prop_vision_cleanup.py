@@ -1,11 +1,11 @@
-# Feature: image-analysis, Property 5: Arquivo temporário sempre removido
+# Feature: image-moderation, Property 5: Arquivo temporário sempre removido
 #
-# Para qualquer requisição ao endpoint POST /transcreverImagem, independentemente
+# Para qualquer requisição ao endpoint POST /descreverImagem, independentemente
 # de ter resultado em sucesso (HTTP 200) ou qualquer tipo de erro durante o
 # processamento (após a gravação do arquivo temporário), remove_temp_file() SHALL
 # ter sido chamado exatamente uma vez ao final da execução.
 #
-# Validates: Requirements 1.7, 1.8
+# Validates: Requirements 2.4, 2.5
 
 import sys
 import types
@@ -31,8 +31,14 @@ VALID_JPEG = b"\xFF\xD8\xFF" + b"\x00" * 20
 
 def make_test_app(vision_service_mock):
     app = FastAPI()
-    app.include_router(router, prefix="/vision")
+    app.include_router(router)
     app.state.vision_service = vision_service_mock
+
+    safety_service_mock = MagicMock()
+    safety_service_mock.is_available = True
+    safety_service_mock.classify.return_value = ("sfw", 0.1)
+    app.state.safety_service = safety_service_mock
+
     return app
 
 
@@ -59,7 +65,7 @@ def test_p5_temp_file_always_removed(should_succeed):
 
         with TestClient(app) as client:
             client.post(
-                "/transcreverImagem",
+                "/descreverImagem",
                 files={"image": ("photo.jpg", VALID_JPEG, "image/jpeg")},
             )
 

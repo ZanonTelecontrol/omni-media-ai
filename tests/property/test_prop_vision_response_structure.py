@@ -1,10 +1,10 @@
-# Feature: image-analysis, Property 1: Resposta 200 estruturalmente correta para imagem válida
+# Feature: image-moderation, Property 1: Resposta 200 estruturalmente correta para imagem válida
 #
 # Para qualquer imagem com extensão suportada, magic bytes corretos e tamanho ≤ 100 MB,
-# a rota POST /transcreverImagem SHALL retornar HTTP 200 com corpo contendo
-# "success": true e "description" como string com comprimento maior que zero.
+# a rota POST /descreverImagem SHALL retornar HTTP 200 com corpo contendo
+# "success": true, "sensivel": false e "descricao" como string com comprimento maior que zero.
 #
-# Validates: Requirements 1.1
+# Validates: Requirements 2.4, 2.5
 
 import sys
 import types
@@ -28,16 +28,24 @@ from app.routes.vision import router
 
 def make_test_app(vision_service_mock):
     app = FastAPI()
-    app.include_router(router, prefix="/vision")
+    app.include_router(router)
     app.state.vision_service = vision_service_mock
+
+    safety_service_mock = MagicMock()
+    safety_service_mock.is_available = True
+    safety_service_mock.classify.return_value = ("sfw", 0.1)
+    app.state.safety_service = safety_service_mock
+
     return app
 
 
 # Generator: valid JPEG bytes (magic bytes + arbitrary payload)
 jpeg_bytes = st.binary(min_size=10).map(lambda b: b"\xFF\xD8\xFF" + b)
 
-# Generator: non-empty description strings
-description_text = st.text(min_size=1, max_size=200)
+# Generator: non-empty, non-blank description strings (a blank/whitespace-only
+# description now triggers a 500 in the route, which is out of scope for this
+# structural-correctness property).
+description_text = st.text(min_size=1, max_size=200).filter(lambda s: s.strip())
 
 
 @given(image_content=jpeg_bytes, description=description_text)
@@ -58,12 +66,13 @@ def test_p1_response_200_structurally_correct(image_content, description):
 
         with TestClient(app) as client:
             response = client.post(
-                "/transcreverImagem",
+                "/descreverImagem",
                 files={"image": ("photo.jpg", image_content, "image/jpeg")},
             )
 
     assert response.status_code == 200
     body = response.json()
     assert body["success"] is True
-    assert isinstance(body["description"], str)
-    assert len(body["description"]) > 0
+    assert body["sensivel"] is False
+    assert isinstance(body["descricao"], str)
+    assert len(body["descricao"]) > 0

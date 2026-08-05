@@ -10,3 +10,8 @@ transformers>=4.49.0
 torch>=2.2.0
 qwen-vl-utils>=0.0.8
 python-dotenv>=1.0.0
+onnxruntime==1.20.1
+pytesseract==0.3.13
+huggingface_hub>=0.26.0
+pillow>=10.0.0
+numpy>=1.24.0

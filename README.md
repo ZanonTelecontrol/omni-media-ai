@@ -6,7 +6,42 @@ API FastAPI para análise de imagens e transcrição de áudio, operando complet
 
 ## Análise de Imagem
 
-A rota `POST /transcreverImagem` recebe uma imagem e retorna uma descrição textual detalhada em português brasileiro, gerada pelo modelo multimodal **Qwen2.5-VL-3B-Instruct** rodando localmente.
+A API expõe duas rotas para imagens:
+
+- **`POST /analisarImagem`** — caminho rápido, para uso em toda requisição. Executa OCR, classifica o Tipo de Imagem (`"documento"` ou `"imagem"`) e extrai CPF, CNPJ e RG quando aplicável.
+- **`POST /descreverImagem`** — caminho lento, sob demanda. Gera uma descrição textual detalhada da imagem usando o modelo multimodal **Qwen2.5-VL-3B-Instruct**. Substitui a antiga rota `POST /transcreverImagem`, que não existe mais (retorna 404).
+
+Antes de qualquer outro processamento, **as duas rotas aplicam o Gate de Segurança**: os bytes da imagem são classificados em memória pelo SafetyService (SFW, NSFW ou NSFL) e, caso o conteúdo seja considerado sensível, a imagem nunca é gravada em disco nem processada por OCR ou pelo modelo de descrição. A verificação é feita **server-side, em toda requisição, de forma stateless** — nenhum resultado de classificação é reaproveitado entre chamadas, então cada rota reclassifica a imagem de forma independente, mesmo que o cliente já tenha chamado a outra rota antes.
+
+---
+
+### Dependência de sistema (OCR)
+
+O `POST /analisarImagem` depende do Tesseract para extrair texto das imagens. Instale o pacote e o idioma português antes de iniciar a aplicação:
+
+```bash
+sudo apt install tesseract-ocr tesseract-ocr-por
+```
+
+O classificador de segurança (`OwenElliott/image-safety-classifier`, variante padrão `s`) **não precisa de instalação manual**: ele é baixado automaticamente pelo `huggingface_hub` na primeira execução e fica no mesmo cache local usado pelo modelo Qwen2.5-VL. Para baixá-lo manualmente com antecedência (por exemplo, para preparar um ambiente offline):
+
+```bash
+huggingface-cli download OwenElliott/image-safety-classifier-s image-safety-classifier-s.onnx
+```
+
+> Troque o sufixo `-s` pela variante desejada (`xs`, `s`, `m` ou `l`) caso `SAFETY_MODEL_VARIANT` seja alterada.
+
+---
+
+### Variáveis de ambiente
+
+| Variável | Padrão | Efeito |
+|---|---|---|
+| `SAFETY_THRESHOLD` | `0.5` | Score mínimo (0.0–1.0) para que NSFW/NSFL seja tratado como Conteúdo Sensível. |
+| `SAFETY_MODEL_VARIANT` | `s` | Variante do classificador `OwenElliott/image-safety-classifier` carregada no startup. |
+| `SAFETY_TIMEOUT_MS` | `5000` | Tempo limite do Gate de Segurança; ultrapassado, a requisição falha com 503 (Fail Closed). |
+| `OCR_DOCUMENT_MIN_CHARS` | `40` | Quantidade mínima de Caracteres Alfanuméricos no texto extraído para classificar a imagem como `"documento"` quando nenhum CPF/CNPJ/RG é encontrado. |
+| `OCR_LANGUAGE` | `por` | Idioma usado pelo Tesseract no reconhecimento de texto. |
 
 ---
 
@@ -52,6 +87,11 @@ Os pacotes exigidos pela feature de análise de imagem são:
 | `torch` | `>=2.2.0` | Backend de inferência (CPU/GPU) |
 | `qwen-vl-utils` | `>=0.0.8` | Pré-processamento de imagens para o modelo |
 | `bitsandbytes` | `>=0.43.0` | Quantização 4-bit/8-bit para reduzir uso de memória |
+| `onnxruntime` | `==1.20.1` | Execução do classificador de segurança (SafetyService) |
+| `pytesseract` | `==0.3.13` | Interface Python para o binário do Tesseract (OcrService) |
+| `huggingface_hub` | `>=0.26.0` | Download e cache do classificador de segurança |
+| `pillow` | `>=10.0.0` | Decodificação e pré-processamento de imagens |
+| `numpy` | `>=1.24.0` | Montagem do tensor de entrada do classificador |
 
 ---
 
@@ -65,33 +105,73 @@ A API ficará disponível em `http://localhost:8000`. O modelo é carregado auto
 
 ---
 
-### Exemplo de requisição
+### Exemplos de requisição
 
-Envie uma imagem via `multipart/form-data` usando o campo `image`:
+Envie uma imagem via `multipart/form-data` usando o campo `image` (formatos aceitos: `jpg`, `jpeg`, `png`, `webp`; tamanho máximo: 100 MB):
 
 ```bash
-curl -X POST http://localhost:8000/transcreverImagem \
+curl -X POST http://localhost:8000/analisarImagem \
   -F "image=@/path/to/imagem.jpg"
 ```
 
-Formatos de imagem aceitos: `jpg`, `jpeg`, `png`, `webp` (tamanho máximo: 100 MB).
+```bash
+curl -X POST http://localhost:8000/descreverImagem \
+  -F "image=@/path/to/imagem.jpg"
+```
 
 ---
 
 ### Exemplos de resposta
 
-**Sucesso — HTTP 200**
+**`/analisarImagem` — imagem segura (HTTP 200)**
 
 ```json
 {
   "success": true,
-  "description": "A imagem mostra uma caixa de papelão marrom com amassados visíveis no lado esquerdo. Não há pessoas ou textos legíveis identificados."
+  "sensivel": false,
+  "tipo": "documento",
+  "texto": "REPÚBLICA FEDERATIVA DO BRASIL...",
+  "cpf": ["123.456.789-00"],
+  "cnpj": [],
+  "rg": []
 }
 ```
 
-**Erro de validação — HTTP 400**
+**`/analisarImagem` — conteúdo sensível (HTTP 200)**
 
-Retornado quando o campo `image` está ausente, a extensão não é suportada, os bytes do arquivo não correspondem ao formato declarado, o arquivo está vazio ou ultrapassa 100 MB.
+```json
+{
+  "success": true,
+  "sensivel": true,
+  "categoria": "nsfw",
+  "score": 0.87
+}
+```
+
+**`/descreverImagem` — imagem segura (HTTP 200)**
+
+```json
+{
+  "success": true,
+  "sensivel": false,
+  "descricao": "A imagem mostra uma caixa de papelão marrom com amassados visíveis no lado esquerdo."
+}
+```
+
+**`/descreverImagem` — conteúdo sensível (HTTP 200)**
+
+```json
+{
+  "success": true,
+  "sensivel": true,
+  "categoria": "nsfl",
+  "score": 0.93
+}
+```
+
+**Arquivo inválido (HTTP 400)**
+
+Retornado nas duas rotas quando o campo `image` está ausente, a extensão não é suportada, os bytes não correspondem ao formato declarado, o arquivo está vazio ou ultrapassa 100 MB.
 
 ```json
 {
@@ -100,13 +180,20 @@ Retornado quando o campo `image` está ausente, a extensão não é suportada, o
 }
 ```
 
-**Erro interno — HTTP 500**
+**Falha do Gate de Segurança (HTTP 503)**
 
-Retornado quando ocorre uma exceção durante a inferência do modelo.
+Retornado nas duas rotas quando o SafetyService lança exceção, está indisponível ou excede `SAFETY_TIMEOUT_MS`.
 
 ```json
 {
   "success": false,
-  "error": "Erro ao analisar a imagem."
+  "sensivel": true,
+  "error": "Não foi possível verificar a segurança da imagem. Exibição bloqueada."
 }
 ```
+
+> **Fail Closed:** um 503 sempre vem acompanhado de `"sensivel": true`. Isso significa "bloquear a exibição por não ter sido possível confirmar que a imagem é segura" — nunca trate esse caso como se a imagem fosse segura.
+
+---
+
+> `POST /transcreverImagem` foi removida e substituída por `POST /descreverImagem` (chamadas à rota antiga retornam HTTP 404).

@@ -1,11 +1,11 @@
-# Feature: image-analysis, Property 6: Tamanho acima de 100 MB resulta em 400
+# Feature: image-moderation, Property 6: Tamanho acima de 100 MB resulta em 400
 #
 # Para qualquer conteúdo de arquivo com tamanho em bytes estritamente maior que
 # 104.857.600 (100 MB), o endpoint SHALL retornar HTTP 400 com corpo
 # {"success": false, "error": "Arquivo inválido."}, e save_temp_file() SHALL
 # não ter sido chamado.
 #
-# Validates: Requirements 1.9
+# Validates: Requirements 2.5
 
 import sys
 import types
@@ -31,8 +31,14 @@ VALID_JPEG = b"\xFF\xD8\xFF" + b"\x00" * 20
 
 def make_test_app(vision_service_mock):
     app = FastAPI()
-    app.include_router(router, prefix="/vision")
+    app.include_router(router)
     app.state.vision_service = vision_service_mock
+
+    safety_service_mock = MagicMock()
+    safety_service_mock.is_available = True
+    safety_service_mock.classify.return_value = ("sfw", 0.1)
+    app.state.safety_service = safety_service_mock
+
     return app
 
 
@@ -55,7 +61,7 @@ def test_p6_oversized_file_returns_400_without_disk_write(_):
 
         with TestClient(app) as client:
             response = client.post(
-                "/transcreverImagem",
+                "/descreverImagem",
                 files={"image": ("photo.jpg", VALID_JPEG, "image/jpeg")},
             )
 

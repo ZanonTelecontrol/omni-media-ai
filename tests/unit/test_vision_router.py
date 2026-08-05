@@ -32,7 +32,7 @@ from app.utils.error_handlers import MSG_IMAGE_INVALID, MSG_IMAGE_ERROR
 VALID_JPEG = b"\xFF\xD8\xFF" + b"\x00" * 100
 VALID_PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 100
 
-ENDPOINT = "/transcreverImagem"
+ENDPOINT = "/descreverImagem"
 
 
 # ---------------------------------------------------------------------------
@@ -50,32 +50,49 @@ def mock_vision_service() -> MagicMock:
 
 
 @pytest.fixture
-def vision_client(mock_vision_service: MagicMock) -> TestClient:
+def mock_safety_service() -> MagicMock:
+    """Mock do SafetyService com is_available=True e classify() sempre SFW."""
+    service = MagicMock()
+    service.is_available = True
+    service.classify.return_value = ("sfw", 0.1)
+    return service
+
+
+@pytest.fixture
+def vision_client(
+    mock_vision_service: MagicMock, mock_safety_service: MagicMock
+) -> TestClient:
     """
-    TestClient com a aplicação FastAPI e o mock do VisionService injetado.
-    Importação do router é deferida para que erros de import apareçam nos testes.
+    TestClient com a aplicação FastAPI, o mock do VisionService e o mock do
+    SafetyService injetados. Importação do router é deferida para que erros
+    de import apareçam nos testes.
     """
     from app.routes.vision import router
 
     app = FastAPI()
-    app.include_router(router, prefix="/vision")
+    app.include_router(router)
     app.state.vision_service = mock_vision_service
+    app.state.safety_service = mock_safety_service
     with TestClient(app) as client:
         yield client
 
 
 # ---------------------------------------------------------------------------
-# 1. Campo `image` ausente → 422 (validação automática do FastAPI)
+# 1. Campo `image` ausente → 400
 # ---------------------------------------------------------------------------
 
 
-def test_missing_image_field_returns_422(vision_client: TestClient) -> None:
+def test_missing_image_field_returns_400(vision_client: TestClient) -> None:
     """
-    POST sem o campo 'image' deve retornar 422 (FastAPI auto-validation).
-    Requirements: 1.2
+    POST sem o campo 'image' deve retornar 400 com
+    {"success": false, "error": MSG_IMAGE_INVALID}.
+    Requirements: 2.5
     """
     response = vision_client.post(ENDPOINT)
-    assert response.status_code == 422
+    assert response.status_code == 400
+    body = response.json()
+    assert body["success"] is False
+    assert body["error"] == MSG_IMAGE_INVALID
 
 
 # ---------------------------------------------------------------------------
@@ -143,6 +160,7 @@ def test_save_temp_file_oserror_returns_507(vision_client: TestClient) -> None:
     assert response.status_code == 507
     body = response.json()
     assert body["success"] is False
+    assert body["sensivel"] is False
     assert body["error"] == MSG_IMAGE_ERROR
 
 
@@ -170,6 +188,7 @@ def test_describe_runtime_error_returns_500(
     assert response.status_code == 500
     body = response.json()
     assert body["success"] is False
+    assert body["sensivel"] is False
     assert body["error"] == MSG_IMAGE_ERROR
 
 
@@ -197,6 +216,7 @@ def test_describe_value_error_returns_500(
     assert response.status_code == 500
     body = response.json()
     assert body["success"] is False
+    assert body["sensivel"] is False
     assert body["error"] == MSG_IMAGE_ERROR
 
 
@@ -210,7 +230,7 @@ def test_success_flow_jpeg_returns_200(
 ) -> None:
     """
     Envio de JPEG válido com VisionService.describe() retornando texto deve
-    resultar em HTTP 200 com {"success": true, "description": "<texto>"}.
+    resultar em HTTP 200 com {"success": true, "sensivel": false, "descricao": "<texto>"}.
     Requirements: 4.3
     """
     expected_description = "Descrição da imagem gerada pelo mock."
@@ -227,7 +247,8 @@ def test_success_flow_jpeg_returns_200(
     assert response.status_code == 200
     body = response.json()
     assert body["success"] is True
-    assert body["description"] == expected_description
+    assert body["sensivel"] is False
+    assert body["descricao"] == expected_description
 
 
 # ---------------------------------------------------------------------------

@@ -63,8 +63,12 @@ class TestLifespanLoadModelFailure:
         mock_service = MagicMock()
         mock_service.load_model.side_effect = RuntimeError("model load failed")
         mock_vision_service = MagicMock()
+        mock_safety_service = MagicMock()
+        mock_ocr_service = MagicMock()
 
         with patch("app.main.TranscriptionService", return_value=mock_service), \
+             patch("app.main.SafetyService", return_value=mock_safety_service), \
+             patch("app.main.OcrService", return_value=mock_ocr_service), \
              patch("app.main.VisionService", return_value=mock_vision_service):
             with pytest.raises(RuntimeError, match="model load failed"):
                 async with lifespan(test_app):
@@ -79,8 +83,12 @@ class TestLifespanLoadModelFailure:
         mock_service = MagicMock()
         mock_service.load_model.side_effect = RuntimeError("falha crítica do modelo")
         mock_vision_service = MagicMock()
+        mock_safety_service = MagicMock()
+        mock_ocr_service = MagicMock()
 
         with patch("app.main.TranscriptionService", return_value=mock_service), \
+             patch("app.main.SafetyService", return_value=mock_safety_service), \
+             patch("app.main.OcrService", return_value=mock_ocr_service), \
              patch("app.main.VisionService", return_value=mock_vision_service):
             with caplog.at_level(logging.ERROR, logger="app.main"):
                 with pytest.raises(RuntimeError):
@@ -91,3 +99,92 @@ class TestLifespanLoadModelFailure:
             "Falha crítica" in record.message or "modelo" in record.message.lower()
             for record in caplog.records
         )
+
+
+# ---------------------------------------------------------------------------
+# lifespan — SafetyService e OcrService: sucesso e falha
+# ---------------------------------------------------------------------------
+
+
+class TestLifespanLoadsSafetyAndOcrServices:
+    @pytest.mark.asyncio
+    async def test_lifespan_success_assigns_services_to_state(self):
+        """Após um lifespan bem-sucedido, app.state.safety_service e app.state.ocr_service
+        devem apontar para as instâncias mockadas."""
+        test_app = FastAPI()
+        mock_transcription_service = MagicMock()
+        mock_safety_service = MagicMock()
+        mock_ocr_service = MagicMock()
+        mock_vision_service = MagicMock()
+
+        with patch("app.main.TranscriptionService", return_value=mock_transcription_service), \
+             patch("app.main.SafetyService", return_value=mock_safety_service), \
+             patch("app.main.OcrService", return_value=mock_ocr_service), \
+             patch("app.main.VisionService", return_value=mock_vision_service):
+            async with lifespan(test_app):
+                assert test_app.state.safety_service is mock_safety_service
+                assert test_app.state.ocr_service is mock_ocr_service
+
+    @pytest.mark.asyncio
+    async def test_lifespan_safety_service_failure_aborts_before_state_assignment(self):
+        """Quando SafetyService.load_model() falha, a exceção deve se propagar e
+        app.state.safety_service não deve ser atribuído. TranscriptionService deve
+        ter sido carregado com sucesso antes da falha."""
+        test_app = FastAPI()
+        mock_transcription_service = MagicMock()
+        mock_safety_service = MagicMock()
+        mock_safety_service.load_model.side_effect = RuntimeError("safety model load failed")
+        mock_ocr_service = MagicMock()
+        mock_vision_service = MagicMock()
+
+        with patch("app.main.TranscriptionService", return_value=mock_transcription_service), \
+             patch("app.main.SafetyService", return_value=mock_safety_service), \
+             patch("app.main.OcrService", return_value=mock_ocr_service), \
+             patch("app.main.VisionService", return_value=mock_vision_service):
+            with pytest.raises(RuntimeError, match="safety model load failed"):
+                async with lifespan(test_app):
+                    pass  # nunca deve chegar aqui
+
+        mock_transcription_service.load_model.assert_called_once()
+        assert test_app.state.transcription_service is mock_transcription_service
+        assert not hasattr(test_app.state, "safety_service")
+
+    @pytest.mark.asyncio
+    async def test_lifespan_ocr_service_failure_aborts_before_state_assignment(self):
+        """Quando OcrService.load_model() falha, a exceção deve se propagar e
+        app.state.ocr_service não deve ser atribuído. SafetyService deve ter sido
+        carregado com sucesso antes da falha."""
+        test_app = FastAPI()
+        mock_transcription_service = MagicMock()
+        mock_safety_service = MagicMock()
+        mock_ocr_service = MagicMock()
+        mock_ocr_service.load_model.side_effect = RuntimeError("ocr model load failed")
+        mock_vision_service = MagicMock()
+
+        with patch("app.main.TranscriptionService", return_value=mock_transcription_service), \
+             patch("app.main.SafetyService", return_value=mock_safety_service), \
+             patch("app.main.OcrService", return_value=mock_ocr_service), \
+             patch("app.main.VisionService", return_value=mock_vision_service):
+            with pytest.raises(RuntimeError, match="ocr model load failed"):
+                async with lifespan(test_app):
+                    pass  # nunca deve chegar aqui
+
+        mock_safety_service.load_model.assert_called_once()
+        assert test_app.state.safety_service is mock_safety_service
+        assert not hasattr(test_app.state, "ocr_service")
+
+
+# ---------------------------------------------------------------------------
+# rotas registradas
+# ---------------------------------------------------------------------------
+
+
+class TestRegisteredRoutes:
+    def test_all_expected_routes_are_registered(self):
+        """As três rotas principais devem estar registradas na app."""
+        from app.main import app as main_app
+
+        paths = [r.path for r in main_app.routes]
+        assert "/transcreverAudio" in paths
+        assert "/analisarImagem" in paths
+        assert "/descreverImagem" in paths

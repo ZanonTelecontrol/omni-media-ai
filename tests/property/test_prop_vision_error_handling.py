@@ -1,11 +1,11 @@
-# Feature: image-analysis, Property 3: Qualquer exceção na inferência resulta em HTTP 500
+# Feature: image-moderation, Property 3: Qualquer exceção na inferência resulta em HTTP 500
 #
 # Para qualquer subclasse de Exception lançada pelo VisionService.describe() durante
 # o processamento de uma imagem válida, o endpoint SHALL retornar HTTP 500 com corpo
-# {"success": false, "error": "Erro ao analisar a imagem."}, independentemente do tipo
-# ou mensagem da exceção.
+# {"success": false, "sensivel": false, "error": "Erro ao analisar a imagem."},
+# independentemente do tipo ou mensagem da exceção.
 #
-# Validates: Requirements 1.4
+# Validates: Requirements 2.12, 12.3
 
 import sys
 import types
@@ -31,8 +31,14 @@ VALID_JPEG = b"\xFF\xD8\xFF" + b"\x00" * 20
 
 def make_test_app(vision_service_mock):
     app = FastAPI()
-    app.include_router(router, prefix="/vision")
+    app.include_router(router)
     app.state.vision_service = vision_service_mock
+
+    safety_service_mock = MagicMock()
+    safety_service_mock.is_available = True
+    safety_service_mock.classify.return_value = ("sfw", 0.1)
+    app.state.safety_service = safety_service_mock
+
     return app
 
 
@@ -60,11 +66,12 @@ def test_p3_any_inference_exception_returns_500(exc_class):
 
         with TestClient(app) as client:
             response = client.post(
-                "/transcreverImagem",
+                "/descreverImagem",
                 files={"image": ("photo.jpg", VALID_JPEG, "image/jpeg")},
             )
 
     assert response.status_code == 500
     body = response.json()
     assert body["success"] is False
+    assert body["sensivel"] is False
     assert body["error"] == "Erro ao analisar a imagem."

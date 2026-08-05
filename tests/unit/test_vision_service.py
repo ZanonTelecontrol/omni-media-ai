@@ -76,6 +76,22 @@ def _make_processor_cls(return_value=None, side_effect=None):
     return cls
 
 
+def _write_image(path) -> str:
+    """
+    Grava uma imagem JPEG real e mínima no caminho informado e retorna o path
+    como str.
+
+    describe() chama _resize_image(image_path), que abre o arquivo com PIL antes
+    de qualquer interação com o modelo. Um caminho inexistente falharia ali, de
+    forma que os testes de describe() precisam de um arquivo de verdade para
+    exercitar o pipeline de inferência mockado.
+    """
+    from PIL import Image
+
+    Image.new("RGB", (16, 16), color=(120, 120, 120)).save(path, format="JPEG")
+    return str(path)
+
+
 # ---------------------------------------------------------------------------
 # load_model
 # ---------------------------------------------------------------------------
@@ -185,24 +201,26 @@ class TestDescribe:
         service._processor = mock_processor
         return service, mock_model, mock_processor
 
-    def test_describe_ok_returns_nonempty_string(self):
+    def test_describe_ok_returns_nonempty_string(self, tmp_path):
         """describe() com modelo carregado deve retornar string não vazia."""
         service, _, _ = self._make_loaded_service()
+        image_path = _write_image(tmp_path / "imagem.jpg")
 
         with patch(_PATCH_PROCESS_VISION, return_value=(MagicMock(), MagicMock())):
-            result = service.describe("/tmp/imagem.jpg")
+            result = service.describe(image_path)
 
         assert isinstance(result, str)
         assert len(result) > 0
 
-    def test_describe_returns_expected_text(self):
+    def test_describe_returns_expected_text(self, tmp_path):
         """describe() deve retornar exatamente o texto decodificado pelo processor."""
         service, _, mock_processor = self._make_loaded_service()
         expected = "Imagem mostra uma caixa marrom com amassados."
         mock_processor.batch_decode.return_value = [expected]
+        image_path = _write_image(tmp_path / "imagem.jpg")
 
         with patch(_PATCH_PROCESS_VISION, return_value=(MagicMock(), MagicMock())):
-            result = service.describe("/tmp/imagem.jpg")
+            result = service.describe(image_path)
 
         assert result == expected
 
@@ -213,10 +231,10 @@ class TestDescribe:
         with pytest.raises(RuntimeError, match="Modelo não disponível."):
             service.describe("/tmp/imagem.jpg")
 
-    def test_describe_generic_exception_raises_value_error_with_path(self):
+    def test_describe_generic_exception_raises_value_error_with_path(self, tmp_path):
         """Exceção genérica durante inferência deve virar ValueError contendo o path."""
         service, mock_model, _ = self._make_loaded_service()
-        image_path = "/tmp/corrompida.jpg"
+        image_path = _write_image(tmp_path / "corrompida.jpg")
         mock_model.generate.side_effect = OSError("disco cheio")
 
         with patch(_PATCH_PROCESS_VISION, return_value=(MagicMock(), MagicMock())):
@@ -225,35 +243,38 @@ class TestDescribe:
 
         assert image_path in str(exc_info.value)
 
-    def test_describe_runtime_error_propagates_unchanged(self):
+    def test_describe_runtime_error_propagates_unchanged(self, tmp_path):
         """RuntimeError levantada durante inferência deve propagar sem alteração."""
         service, mock_model, _ = self._make_loaded_service()
         original_msg = "falha interna do modelo"
         mock_model.generate.side_effect = RuntimeError(original_msg)
+        image_path = _write_image(tmp_path / "imagem.jpg")
 
         with patch(_PATCH_PROCESS_VISION, return_value=(MagicMock(), MagicMock())):
             with pytest.raises(RuntimeError, match=original_msg):
-                service.describe("/tmp/imagem.jpg")
+                service.describe(image_path)
 
-    def test_describe_runtime_error_not_wrapped_in_value_error(self):
+    def test_describe_runtime_error_not_wrapped_in_value_error(self, tmp_path):
         """RuntimeError não deve ser convertida para ValueError."""
         service, mock_model, _ = self._make_loaded_service()
         mock_model.generate.side_effect = RuntimeError("erro de memória")
+        image_path = _write_image(tmp_path / "imagem.jpg")
 
         with patch(_PATCH_PROCESS_VISION, return_value=(MagicMock(), MagicMock())):
             with pytest.raises(RuntimeError):
-                service.describe("/tmp/imagem.jpg")
+                service.describe(image_path)
 
-    def test_describe_no_elements_identified_returns_string(self):
+    def test_describe_no_elements_identified_returns_string(self, tmp_path):
         """Quando o modelo retorna resposta indicando ausência de elementos, deve retornar string."""
         service, _, mock_processor = self._make_loaded_service()
         # Modelo pode retornar uma resposta indicando que não identificou elementos
         mock_processor.batch_decode.return_value = [
             "Não foram identificados elementos relevantes na imagem."
         ]
+        image_path = _write_image(tmp_path / "imagem_vazia.jpg")
 
         with patch(_PATCH_PROCESS_VISION, return_value=(MagicMock(), MagicMock())):
-            result = service.describe("/tmp/imagem_vazia.jpg")
+            result = service.describe(image_path)
 
         assert isinstance(result, str)
         assert len(result) > 0

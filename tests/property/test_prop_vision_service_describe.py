@@ -59,6 +59,14 @@ _PATCH_PROCESSOR_CLS = (
 _PATCH_PROCESS_VISION_INFO = (
     "app.services.vision_service.process_vision_info"
 )
+# describe() redimensiona a imagem antes de qualquer interação com o modelo, o
+# que abriria o arquivo com PIL. Como estas propriedades quantificam sobre
+# caminhos arbitrários — que não existem em disco —, o redimensionamento é
+# substituído por no-op para que a exceção observada seja a do pipeline de
+# inferência, e não um FileNotFoundError incidental.
+_PATCH_RESIZE_IMAGE = (
+    "app.services.vision_service._resize_image"
+)
 
 
 def _make_loaded_service() -> tuple["VisionService", MagicMock, MagicMock]:
@@ -99,7 +107,7 @@ def test_p9_describe_undecipherable_raises_value_error_with_path(
     # touches the path-dependent content.
     mock_processor.apply_chat_template.side_effect = Exception("decode error")
 
-    with patch(_PATCH_PROCESS_VISION_INFO) as mock_pvi:
+    with patch(_PATCH_RESIZE_IMAGE), patch(_PATCH_PROCESS_VISION_INFO) as mock_pvi:
         with pytest.raises(ValueError) as exc_info:
             service.describe(image_path)
 
@@ -130,7 +138,7 @@ def test_p9_describe_runtime_error_is_propagated_not_wrapped(
     # Simulate a RuntimeError from the model (e.g. CUDA out of memory)
     mock_processor.apply_chat_template.side_effect = RuntimeError("oom")
 
-    with patch(_PATCH_PROCESS_VISION_INFO):
+    with patch(_PATCH_RESIZE_IMAGE), patch(_PATCH_PROCESS_VISION_INFO):
         with pytest.raises(RuntimeError) as exc_info:
             service.describe(image_path)
 

@@ -2,11 +2,18 @@ from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
 from dotenv import load_dotenv
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from app.routes import router
+from app.routes.analysis import router as analysis_router
 from app.routes.vision import router as vision_router
+from app.services.ocr_service import OcrService
+from app.services.safety_service import SafetyService
 from app.services.transcription_service import TranscriptionService
 from app.services.vision_service import VisionService
+from app.utils.error_handlers import MSG_IMAGE_INVALID
 
 load_dotenv()  # carrega variáveis do .env antes do startup
 
@@ -23,6 +30,24 @@ async def lifespan(app: FastAPI):
         logger.exception("Falha crítica ao carregar o modelo. Abortando inicialização.")
         raise
     app.state.transcription_service = service
+
+    # SafetyService (NOVO) — leve: falha de configuração aparece em segundos
+    safety_service = SafetyService()
+    try:
+        safety_service.load_model()
+    except Exception:
+        logger.exception("Falha crítica ao carregar SafetyService.")
+        raise
+    app.state.safety_service = safety_service
+
+    # OcrService (NOVO) — leve: falha de configuração aparece em segundos
+    ocr_service = OcrService()
+    try:
+        ocr_service.load_model()
+    except Exception:
+        logger.exception("Falha crítica ao carregar OcrService.")
+        raise
+    app.state.ocr_service = ocr_service
 
     # VisionService (NOVO)
     vs = VisionService()
@@ -44,6 +69,19 @@ def _ensure_uploads_dir() -> None:
 app = FastAPI(lifespan=lifespan)
 app.include_router(router)
 app.include_router(vision_router)
+app.include_router(analysis_router)
+
+
+_IMAGE_ROUTE_PATHS = {"/analisarImagem", "/descreverImagem"}
+
+
+@app.exception_handler(RequestValidationError)
+async def _image_validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Retorna 400 nas rotas de imagem; preserva o 422 padrão nas demais (ex.: áudio)."""
+    if request.url.path in _IMAGE_ROUTE_PATHS:
+        return JSONResponse(status_code=400, content={"success": False, "error": MSG_IMAGE_INVALID})
+    return await request_validation_exception_handler(request, exc)
+
 
 if __name__ == "__main__":
     import uvicorn

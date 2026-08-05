@@ -4,7 +4,7 @@ Testes de integração e smoke para startup e rota de visão.
 Cobre:
   - Smoke: aplicação inicia com VisionService mockado (sem carregar o modelo real)
   - VisionService atribuído a app.state.vision_service após lifespan
-  - Rota /transcreverImagem registrada no app principal
+  - Rota /descreverImagem registrada no app principal
   - Rota /transcreverAudio inalterada após registro do VisionRouter
   - Falha de load_model() no VisionService aborta o startup (RuntimeError)
   - vision_service.py não importa fastapi/starlette
@@ -52,10 +52,18 @@ class TestLifespanSmoke:
         mock_ts = MagicMock()
         mock_ts.load_model.return_value = None  # no-op
 
+        mock_ss = MagicMock()
+        mock_ss.load_model.return_value = None  # no-op
+
+        mock_ocr = MagicMock()
+        mock_ocr.load_model.return_value = None  # no-op
+
         mock_vs = MagicMock()
         mock_vs.load_model.return_value = None  # no-op
 
         with patch("app.main.TranscriptionService", return_value=mock_ts), \
+             patch("app.main.SafetyService", return_value=mock_ss), \
+             patch("app.main.OcrService", return_value=mock_ocr), \
              patch("app.main.VisionService", return_value=mock_vs):
             # Should not raise
             async with lifespan(test_app):
@@ -80,10 +88,18 @@ class TestVisionServiceAssignedToState:
         mock_ts = MagicMock()
         mock_ts.load_model.return_value = None
 
+        mock_ss = MagicMock()
+        mock_ss.load_model.return_value = None
+
+        mock_ocr = MagicMock()
+        mock_ocr.load_model.return_value = None
+
         mock_vs = MagicMock(spec_set=["load_model", "describe", "is_available"])
         mock_vs.load_model.return_value = None
 
         with patch("app.main.TranscriptionService", return_value=mock_ts), \
+             patch("app.main.SafetyService", return_value=mock_ss), \
+             patch("app.main.OcrService", return_value=mock_ocr), \
              patch("app.main.VisionService", return_value=mock_vs):
             async with lifespan(test_app):
                 # Inside the lifespan (after startup, before shutdown)
@@ -103,14 +119,21 @@ class TestVisionServiceAssignedToState:
 class TestVisionRouterRegistration:
     def test_vision_describe_route_exists(self):
         """
-        A rota /transcreverImagem deve estar registrada no app principal.
+        A rota do VisionRouter deve estar registrada no app principal com o
+        path efetivo, sem prefixo ("/descreverImagem", não
+        "/vision/descreverImagem").
         Requirements: 6.1, 6.2
         """
         from app.main import app  # importação diferida intencional
 
         route_paths = [route.path for route in app.routes]
-        assert "/transcreverImagem" in route_paths, (
-            f"Esperava /transcreverImagem nas rotas; rotas registradas: {route_paths}"
+        assert "/descreverImagem" in route_paths, (
+            f"Esperava /descreverImagem nas rotas; rotas registradas: {route_paths}"
+        )
+        prefixed = [path for path in route_paths if path.startswith("/vision")]
+        assert not prefixed, (
+            "O VisionRouter deve ser incluído sem prefixo; "
+            f"rotas prefixadas encontradas: {prefixed}"
         )
 
 
@@ -152,10 +175,18 @@ class TestVisionServiceStartupFailure:
         mock_ts = MagicMock()
         mock_ts.load_model.return_value = None  # TranscriptionService OK
 
+        mock_ss = MagicMock()
+        mock_ss.load_model.return_value = None  # SafetyService OK
+
+        mock_ocr = MagicMock()
+        mock_ocr.load_model.return_value = None  # OcrService OK
+
         mock_vs = MagicMock()
         mock_vs.load_model.side_effect = RuntimeError("model load failed")
 
         with patch("app.main.TranscriptionService", return_value=mock_ts), \
+             patch("app.main.SafetyService", return_value=mock_ss), \
+             patch("app.main.OcrService", return_value=mock_ocr), \
              patch("app.main.VisionService", return_value=mock_vs):
             with pytest.raises(RuntimeError, match="model load failed"):
                 async with lifespan(test_app):

@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.routes import router
 from app.routes.analysis import router as analysis_router
 from app.routes.classification import router as classification_router
+from app.routes.health import router as health_router
 from app.routes.safety import router as safety_router
 from app.routes.text_interpretation import router as text_interpretation_router
 from app.routes.vision import router as vision_router
@@ -94,13 +95,34 @@ def _ensure_uploads_dir() -> None:
     """Cria o diretório uploads/ se não existir."""
     Path("uploads").mkdir(parents=True, exist_ok=True)
 
-app = FastAPI(lifespan=lifespan)
-app.include_router(router)
-app.include_router(vision_router)
-app.include_router(analysis_router)
-app.include_router(classification_router)
-app.include_router(safety_router)
-app.include_router(text_interpretation_router)
+app = FastAPI(
+    title="API IA",
+    description=(
+        "API de inteligência artificial para análise de imagens, transcrição de áudio "
+        "e interpretação de texto.\n\n"
+        "## Rotas disponíveis\n"
+        "| Rota | Descrição |\n"
+        "|------|-----------|\n"
+        "| `POST /descreverImagem` | Descreve o conteúdo de uma imagem via modelo de visão (Qwen) |\n"
+        "| `POST /extrairTextoImagem` | Extrai texto via OCR e identifica CPF, CNPJ, RG e cartão |\n"
+        "| `POST /classificarImagem` | Detecta presença de conceitos via CLIP (true/false por task) |\n"
+        "| `POST /verificarSeguranca` | Verifica se a imagem contém conteúdo sensível (NSFW/NSFL) |\n"
+        "| `POST /interpretarTexto` | Extrai informações estruturadas de um texto via LLM (Groq) |\n"
+        "| `POST /transcreverAudio` | Transcreve áudio para texto via Whisper |\n"
+        "| `GET  /health` | Status de todos os serviços |\n"
+    ),
+    version="1.0.0",
+    lifespan=lifespan,
+    docs_url="/docs",
+    redoc_url=None,
+)
+app.include_router(router,                   tags=["Áudio"])
+app.include_router(health_router,            tags=["Sistema"])
+app.include_router(vision_router,            tags=["Imagem"])
+app.include_router(analysis_router,          tags=["Imagem"])
+app.include_router(classification_router,    tags=["Imagem"])
+app.include_router(safety_router,            tags=["Imagem"])
+app.include_router(text_interpretation_router, tags=["Texto"])
 
 
 _IMAGE_ROUTE_PATHS = {"/extrairTextoImagem", "/descreverImagem", "/classificarImagem"}

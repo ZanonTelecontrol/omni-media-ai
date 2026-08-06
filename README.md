@@ -1,199 +1,133 @@
 # API IA
 
-API FastAPI para análise de imagens e transcrição de áudio, operando completamente offline com modelos locais.
+API REST para análise de imagens, transcrição de áudio e interpretação de texto usando modelos de IA.
+
+> Documentação técnica completa em [doc.md](doc.md) · Documentação interativa em `http://localhost:8000/docs`
 
 ---
 
-## Análise de Imagem
+## O que a API faz
 
-A API expõe duas rotas para imagens:
-
-- **`POST /extrairTextoImagem`** — caminho rápido, para uso em toda requisição. Executa OCR, classifica o Tipo de Imagem (`"documento"` ou `"imagem"`) e extrai CPF, CNPJ e RG quando aplicável.
-- **`POST /descreverImagem`** — caminho lento, sob demanda. Gera uma descrição textual detalhada da imagem usando o modelo multimodal **Qwen2.5-VL-3B-Instruct**. Substitui a antiga rota `POST /transcreverImagem`, que não existe mais (retorna 404).
-
-Antes de qualquer outro processamento, **as duas rotas aplicam o Gate de Segurança**: os bytes da imagem são classificados em memória pelo SafetyService (SFW, NSFW ou NSFL) e, caso o conteúdo seja considerado sensível, a imagem nunca é gravada em disco nem processada por OCR ou pelo modelo de descrição. A verificação é feita **server-side, em toda requisição, de forma stateless** — nenhum resultado de classificação é reaproveitado entre chamadas, então cada rota reclassifica a imagem de forma independente, mesmo que o cliente já tenha chamado a outra rota antes.
+| Rota | O que faz |
+|---|---|
+| `POST /descreverImagem` | Descreve uma imagem ou extrai campos específicos (ex: danos, produtos, cartão) |
+| `POST /extrairTextoImagem` | Lê texto da imagem via OCR e identifica CPF, CNPJ, RG e cartão de crédito |
+| `POST /classificarImagem` | Detecta se um conceito está presente na imagem (ex: "credit card", "damage") |
+| `POST /verificarSeguranca` | Verifica se a imagem tem conteúdo sensível (NSFW/NSFL) |
+| `POST /interpretarTexto` | Recebe um texto e retorna um JSON com as informações extraídas |
+| `POST /transcreverAudio` | Transcreve áudio para texto e extrai CPF/CNPJ/RG do conteúdo |
+| `GET /health` | Status de todos os serviços |
 
 ---
 
-### Dependência de sistema (OCR)
+## Pré-requisitos
 
-O `POST /extrairTextoImagem` depende do Tesseract para extrair texto das imagens. Instale o pacote e o idioma português antes de iniciar a aplicação:
+- Python 3.10+
+- Tesseract OCR instalado:
 
 ```bash
 sudo apt install tesseract-ocr tesseract-ocr-por
 ```
 
-O classificador de segurança (`OwenElliott/image-safety-classifier`, variante padrão `s`) **não precisa de instalação manual**: ele é baixado automaticamente pelo `huggingface_hub` na primeira execução e fica no mesmo cache local usado pelo modelo Qwen2.5-VL. Para baixá-lo manualmente com antecedência (por exemplo, para preparar um ambiente offline):
+---
 
+## Como rodar
+
+**1. Clone e entre no projeto**
 ```bash
-huggingface-cli download OwenElliott/image-safety-classifier-s image-safety-classifier-s.onnx
+git clone <url-do-repositorio>
+cd api-ia
 ```
 
-> Troque o sufixo `-s` pela variante desejada (`xs`, `s`, `m` ou `l`) caso `SAFETY_MODEL_VARIANT` seja alterada.
+**2. Crie o ambiente virtual**
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+**3. Instale as dependências**
+```bash
+pip install -r requirements/production.txt
+```
+
+**4. Configure o `.env`**
+
+Edite o arquivo `.env` na raiz. O mínimo necessário para rodar:
+
+```env
+# Chave do Groq para /interpretarTexto (gratuita em console.groq.com)
+GROQ_API_KEY=sua_chave_aqui
+```
+
+As demais variáveis já têm valores padrão funcionais.
+
+**5. Suba o servidor**
+```bash
+.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Aguarde o startup carregar os modelos. Quando aparecer `Application startup complete`, a API está pronta.
+
+**Swagger UI:** `http://localhost:8000/docs`
 
 ---
 
-### Variáveis de ambiente
+## Exemplos rápidos
 
-| Variável | Padrão | Efeito |
-|---|---|---|
-| `SAFETY_THRESHOLD` | `0.5` | Score mínimo (0.0–1.0) para que NSFW/NSFL seja tratado como Conteúdo Sensível. |
-| `SAFETY_MODEL_VARIANT` | `s` | Variante do classificador `OwenElliott/image-safety-classifier` carregada no startup. |
-| `SAFETY_TIMEOUT_MS` | `5000` | Tempo limite do Gate de Segurança; ultrapassado, a requisição falha com 503 (Fail Closed). |
-| `OCR_DOCUMENT_MIN_CHARS` | `40` | Quantidade mínima de Caracteres Alfanuméricos no texto extraído para classificar a imagem como `"documento"` quando nenhum CPF/CNPJ/RG é encontrado. |
-| `OCR_LANGUAGE` | `por` | Idioma usado pelo Tesseract no reconhecimento de texto. |
-
----
-
-### Como baixar o modelo
-
-O modelo pode ser baixado via `huggingface-cli` (recomendado) ou diretamente pelo Python com `transformers`.
-
-**Opção 1 — huggingface-cli:**
-
-```bash
-pip install huggingface_hub
-huggingface-cli download Qwen/Qwen2.5-VL-3B-Instruct --local-dir ./models/Qwen2.5-VL-3B-Instruct
-```
-
-**Opção 2 — Python com `transformers`:**
-
-```python
-from transformers import Qwen2_5_VLForConditionalGeneration, AutoProcessor
-
-model = Qwen2_5_VLForConditionalGeneration.from_pretrained(
-    "Qwen/Qwen2.5-VL-3B-Instruct"
-)
-processor = AutoProcessor.from_pretrained("Qwen/Qwen2.5-VL-3B-Instruct")
-```
-
-> A variante 3B-Instruct exige aproximadamente 8 GB de VRAM. Para hardware com mais recursos, considere a variante 7B (`Qwen/Qwen2.5-VL-7B-Instruct`), que requer cerca de 16 GB.
-
----
-
-### Dependências necessárias
-
-Instale as dependências do projeto com:
-
-```bash
-pip install -r requirements.txt
-```
-
-Os pacotes exigidos pela feature de análise de imagem são:
-
-| Pacote | Versão mínima | Finalidade |
-|---|---|---|
-| `transformers` | `>=4.49.0` | Carregamento do modelo Qwen2.5-VL |
-| `torch` | `>=2.2.0` | Backend de inferência (CPU/GPU) |
-| `qwen-vl-utils` | `>=0.0.8` | Pré-processamento de imagens para o modelo |
-| `bitsandbytes` | `>=0.43.0` | Quantização 4-bit/8-bit para reduzir uso de memória |
-| `onnxruntime` | `==1.20.1` | Execução do classificador de segurança (SafetyService) |
-| `pytesseract` | `==0.3.13` | Interface Python para o binário do Tesseract (OcrService) |
-| `huggingface_hub` | `>=0.26.0` | Download e cache do classificador de segurança |
-| `pillow` | `>=10.0.0` | Decodificação e pré-processamento de imagens |
-| `numpy` | `>=1.24.0` | Montagem do tensor de entrada do classificador |
-
----
-
-### Como executar a aplicação
-
-```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8000
-```
-
-A API ficará disponível em `http://localhost:8000`. O modelo é carregado automaticamente no startup — aguarde a mensagem de confirmação no log antes de enviar requisições.
-
----
-
-### Exemplos de requisição
-
-Envie uma imagem via `multipart/form-data` usando o campo `image` (formatos aceitos: `jpg`, `jpeg`, `png`, `webp`; tamanho máximo: 100 MB):
-
-```bash
-curl -X POST http://localhost:8000/extrairTextoImagem \
-  -F "image=@/path/to/imagem.jpg"
-```
-
+**Descrever uma imagem:**
 ```bash
 curl -X POST http://localhost:8000/descreverImagem \
-  -F "image=@/path/to/imagem.jpg"
+  -F "image=@foto.jpg"
+```
+
+**Extrair texto e documentos:**
+```bash
+curl -X POST http://localhost:8000/extrairTextoImagem \
+  -F "image=@documento.jpg"
+```
+
+**Verificar se tem cartão de crédito:**
+```bash
+curl -X POST http://localhost:8000/classificarImagem \
+  -F "image=@foto.jpg" \
+  -F 'tasks=["credit card"]'
+```
+
+**Verificar segurança:**
+```bash
+curl -X POST http://localhost:8000/verificarSeguranca \
+  -F "image=@foto.jpg"
+```
+
+**Interpretar texto:**
+```bash
+curl -X POST http://localhost:8000/interpretarTexto \
+  -F "texto=Nome: João Silva, CPF: 123.456.789-00"
+```
+
+**Transcrever áudio:**
+```bash
+curl -X POST http://localhost:8000/transcreverAudio \
+  -F "audio=@gravacao.mp3"
 ```
 
 ---
 
-### Exemplos de resposta
+## Requisitos de hardware
 
-**`/extrairTextoImagem` — imagem segura (HTTP 200)**
+Para rodar todos os serviços localmente: **16 GB de RAM recomendados**.
 
-```json
-{
-  "success": true,
-  "sensivel": false,
-  "tipo": "documento",
-  "texto": "REPÚBLICA FEDERATIVA DO BRASIL...",
-  "cpf": ["123.456.789-00"],
-  "cnpj": [],
-  "rg": []
-}
+O modelo de visão (~4 GB) e o Whisper (~1.5 GB) são os mais pesados. O `/interpretarTexto` usa a API do Groq por padrão (sem consumo de RAM local).
+
+Para servidor com GPU, use:
+```bash
+pip install -r requirements/gpu.txt
 ```
-
-**`/extrairTextoImagem` — conteúdo sensível (HTTP 200)**
-
-```json
-{
-  "success": true,
-  "sensivel": true,
-  "categoria": "nsfw",
-  "score": 0.87
-}
-```
-
-**`/descreverImagem` — imagem segura (HTTP 200)**
-
-```json
-{
-  "success": true,
-  "sensivel": false,
-  "descricao": "A imagem mostra uma caixa de papelão marrom com amassados visíveis no lado esquerdo."
-}
-```
-
-**`/descreverImagem` — conteúdo sensível (HTTP 200)**
-
-```json
-{
-  "success": true,
-  "sensivel": true,
-  "categoria": "nsfl",
-  "score": 0.93
-}
-```
-
-**Arquivo inválido (HTTP 400)**
-
-Retornado nas duas rotas quando o campo `image` está ausente, a extensão não é suportada, os bytes não correspondem ao formato declarado, o arquivo está vazio ou ultrapassa 100 MB.
-
-```json
-{
-  "success": false,
-  "error": "Arquivo inválido."
-}
-```
-
-**Falha do Gate de Segurança (HTTP 503)**
-
-Retornado nas duas rotas quando o SafetyService lança exceção, está indisponível ou excede `SAFETY_TIMEOUT_MS`.
-
-```json
-{
-  "success": false,
-  "sensivel": true,
-  "error": "Não foi possível verificar a segurança da imagem. Exibição bloqueada."
-}
-```
-
-> **Fail Closed:** um 503 sempre vem acompanhado de `"sensivel": true`. Isso significa "bloquear a exibição por não ter sido possível confirmar que a imagem é segura" — nunca trate esse caso como se a imagem fosse segura.
 
 ---
 
-> `POST /transcreverImagem` foi removida e substituída por `POST /descreverImagem` (chamadas à rota antiga retornam HTTP 404).
+## Notas
+
+- Todas as rotas de imagem passam por um **gate de segurança** automático que bloqueia conteúdo NSFW/NSFL antes de qualquer processamento. Use `usar_safety=false` para desabilitar em testes.
+- Os modelos são baixados automaticamente do Hugging Face no primeiro uso.
+- Documentação técnica detalhada (arquitetura, configurações, testes): [doc.md](doc.md)

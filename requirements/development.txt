@@ -1,0 +1,9 @@
+# Ambiente de desenvolvimento — inclui produção + ferramentas de teste
+# Instale com: pip install -r requirements/development.txt
+-r production.txt
+
+# Testes
+pytest==8.3.5
+pytest-asyncio==0.25.3
+httpx==0.28.1
+hypothesis==6.131.5

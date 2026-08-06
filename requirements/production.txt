@@ -1,0 +1,9 @@
+# Ambiente de produção — CPU (desenvolvimento local, servidor sem GPU)
+# Instale com: pip install -r requirements/production.txt
+-r base.txt
+
+# PyTorch CPU-only (menor, mais rápido de instalar)
+torch>=2.2.0
+
+# ONNX Runtime CPU
+onnxruntime==1.20.1

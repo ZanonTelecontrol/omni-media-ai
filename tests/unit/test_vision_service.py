@@ -286,12 +286,6 @@ class TestDescribe:
 
 
 class TestPrompt:
-    def test_prompt_is_in_pt_br(self):
-        """O prompt gerado deve orientar resposta em português."""
-        # O build_prompt não força idioma explicitamente — o modelo responde
-        # com base nos dados de treino. O _PROMPT base contém a instrução JSON.
-        assert "json" in VisionService._PROMPT.lower()
-
     def test_build_prompt_contains_requested_tasks(self):
         """build_prompt deve incluir apenas os campos solicitados."""
         prompt = VisionService.build_prompt(["produtos", "danos"])
@@ -327,12 +321,12 @@ class TestPrompt:
         prompt = VisionService.build_prompt(["textos"])
         assert "textos" in prompt
 
-    def test_build_prompt_default_contains_all_seven_categories(self):
-        """Sem tasks especificadas, todas as 7 categorias aparecem."""
-        from app.services.vision_service import DEFAULT_TASKS
-        prompt = VisionService.build_prompt(DEFAULT_TASKS)
-        for category in ["objetos", "pessoas", "produtos", "marcas", "acoes", "danos", "textos"]:
-            assert category in prompt, f"Categoria '{category}' ausente no prompt padrão"
+    def test_build_prompt_with_multiple_tasks(self):
+        """Com tasks especificadas, todos os campos aparecem no prompt."""
+        tasks = ["objetos", "pessoas", "produtos", "marcas", "acoes", "danos", "textos"]
+        prompt = VisionService.build_prompt(tasks)
+        for category in tasks:
+            assert category in prompt, f"Categoria '{category}' ausente no prompt"
 
 
 # ---------------------------------------------------------------------------

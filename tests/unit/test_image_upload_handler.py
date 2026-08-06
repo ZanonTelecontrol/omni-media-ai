@@ -12,7 +12,7 @@ Requirements: 5.2, 5.3
 
 import pytest
 
-from app.utils.image_upload_handler import (
+from app.utils.upload_handler import (
     ACCEPTED_IMAGE_EXTENSIONS,
     validate_image_extension,
     validate_magic_bytes,

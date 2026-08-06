@@ -8,6 +8,14 @@ def error_response(status_code: int, message: str) -> JSONResponse:
     )
 
 
+def image_error_response(status_code: int = 500) -> JSONResponse:
+    """Resposta de erro para rotas de imagem (500/507)."""
+    return JSONResponse(
+        status_code=status_code,
+        content={"success": False, "sensivel": False, "error": MSG_IMAGE_ERROR},
+    )
+
+
 # Mensagens padronizadas
 MSG_FIELD_MISSING    = "Campo 'audio' ausente ou inválido."
 MSG_FORMAT_INVALID   = "Formato de arquivo não suportado. Formatos aceitos: mp3, wav, ogg, m4a, flac."
@@ -19,7 +27,6 @@ MSG_INTERNAL_ERROR   = "Erro interno ao processar o áudio."
 
 MSG_IMAGE_INVALID    = "Arquivo inválido."
 MSG_IMAGE_ERROR      = "Erro ao analisar a imagem."
-MSG_VISION_UNAVAIL   = "Serviço de visão indisponível. Tente novamente em instantes."
 
 # Gate de Segurança: mensagem única para qualquer falha de verificação (fail-closed)
 MSG_SAFETY_UNVERIFIED = "Não foi possível verificar a segurança da imagem. Exibição bloqueada."

@@ -151,3 +151,121 @@ def _default(name: str, default_value, reason: str):
     """Registra o aviso exigido pelo R8 e devolve o valor padrão da variável."""
     logger.warning("%s %s: usando padrão %r", name, reason, default_value)
     return default_value
+
+
+# ---------------------------------------------------------------------------
+# VisionService
+# ---------------------------------------------------------------------------
+
+def get_vision_model_name() -> str:
+    return os.getenv("VISION_MODEL_NAME", "Qwen/Qwen2-VL-2B-Instruct").strip()
+
+
+def get_vision_max_image_size() -> int:
+    raw = os.getenv("VISION_MAX_IMAGE_SIZE")
+    if raw is None:
+        return 384
+    v = _parse_int(raw)
+    if v is None or v <= 0:
+        logger.warning("VISION_MAX_IMAGE_SIZE inválido (%r), usando padrão 384", raw)
+        return 384
+    return v
+
+
+def get_vision_max_new_tokens() -> int:
+    raw = os.getenv("VISION_MAX_NEW_TOKENS")
+    if raw is None:
+        return 128
+    v = _parse_int(raw)
+    if v is None or v <= 0:
+        logger.warning("VISION_MAX_NEW_TOKENS inválido (%r), usando padrão 128", raw)
+        return 128
+    return v
+
+
+def get_vision_num_threads() -> int:
+    import os as _os
+    default = _os.cpu_count() or 4
+    raw = os.getenv("VISION_NUM_THREADS")
+    if raw is None:
+        return default
+    v = _parse_int(raw)
+    if v is None or v <= 0:
+        logger.warning("VISION_NUM_THREADS inválido (%r), usando padrão %d", raw, default)
+        return default
+    return v
+
+
+# ---------------------------------------------------------------------------
+# ClassificationService (CLIP)
+# ---------------------------------------------------------------------------
+
+def get_clip_model_name() -> str:
+    return os.getenv("CLIP_MODEL_NAME", "openai/clip-vit-base-patch32").strip()
+
+
+def get_clip_threshold() -> float:
+    raw = os.getenv("CLIP_THRESHOLD")
+    if raw is None:
+        return 0.25
+    try:
+        v = float(raw)
+        if not 0.0 <= v <= 1.0:
+            raise ValueError
+        return v
+    except ValueError:
+        logger.warning("CLIP_THRESHOLD inválido (%r), usando padrão 0.25", raw)
+        return 0.25
+
+
+# ---------------------------------------------------------------------------
+# TextService
+# ---------------------------------------------------------------------------
+
+def get_text_backend() -> str:
+    return os.getenv("TEXT_BACKEND", "groq").strip().lower()
+
+
+def get_text_max_tokens() -> int:
+    raw = os.getenv("TEXT_MAX_NEW_TOKENS")
+    if raw is None:
+        return 512
+    v = _parse_int(raw)
+    if v is None or v <= 0:
+        logger.warning("TEXT_MAX_NEW_TOKENS inválido (%r), usando padrão 512", raw)
+        return 512
+    return v
+
+
+def get_groq_model() -> str:
+    return os.getenv("GROQ_MODEL", "llama-3.1-8b-instant").strip()
+
+
+def get_text_local_model() -> str:
+    return os.getenv("TEXT_MODEL_NAME", "Qwen/Qwen2.5-1.5B-Instruct").strip()
+
+
+def get_text_num_threads() -> int:
+    import os as _os
+    default = _os.cpu_count() or 4
+    raw = os.getenv("TEXT_NUM_THREADS")
+    if raw is None:
+        return default
+    v = _parse_int(raw)
+    if v is None or v <= 0:
+        logger.warning("TEXT_NUM_THREADS inválido (%r), usando padrão %d", raw, default)
+        return default
+    return v
+
+
+# ---------------------------------------------------------------------------
+# TranscriptionService
+# ---------------------------------------------------------------------------
+
+def get_whisper_model() -> str:
+    valid = {"tiny", "base", "small", "medium", "large"}
+    value = os.getenv("WHISPER_MODEL", "small").strip()
+    if value not in valid:
+        logger.warning("WHISPER_MODEL inválido (%r), usando padrão 'small'", value)
+        return "small"
+    return value

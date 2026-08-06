@@ -1,11 +1,11 @@
-import os
 import logging
+
 from faster_whisper import WhisperModel
+
+from app.utils.config import get_whisper_model
 
 logger = logging.getLogger(__name__)
 
-VALID_MODEL_SIZES = {"tiny", "base", "small", "medium", "large"}
-DEFAULT_MODEL = "small"
 
 class TranscriptionService:
     def __init__(self) -> None:
@@ -17,9 +17,7 @@ class TranscriptionService:
         Levanta RuntimeError se o modelo não puder ser carregado.
         Deve ser chamado UMA VEZ no lifespan de startup.
         """
-        model_size: str = os.getenv("WHISPER_MODEL", DEFAULT_MODEL)
-        if model_size not in VALID_MODEL_SIZES:
-            model_size = DEFAULT_MODEL
+        model_size: str = get_whisper_model()
         logger.info("Carregando modelo Whisper '%s'...", model_size)
         try:
             self._model = WhisperModel(model_size, device="cpu", compute_type="int8")

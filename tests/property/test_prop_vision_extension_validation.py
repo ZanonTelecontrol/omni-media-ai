@@ -20,7 +20,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from app.utils.image_upload_handler import validate_image_extension, ACCEPTED_IMAGE_EXTENSIONS
+from app.utils.upload_handler import validate_image_extension, ACCEPTED_IMAGE_EXTENSIONS
 
 # ---------------------------------------------------------------------------
 # Helpers

@@ -15,7 +15,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from app.utils.image_upload_handler import validate_magic_bytes
+from app.utils.upload_handler import validate_magic_bytes
 
 # ---------------------------------------------------------------------------
 # Generator: bytes without any valid image magic bytes signature

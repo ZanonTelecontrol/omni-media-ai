@@ -53,7 +53,7 @@ from hypothesis import strategies as st
 from app.routes.analysis import router as analysis_router
 from app.routes.vision import router as vision_router
 from app.utils.error_handlers import MSG_IMAGE_INVALID
-from app.utils.image_upload_handler import ACCEPTED_IMAGE_EXTENSIONS
+from app.utils.upload_handler import ACCEPTED_IMAGE_EXTENSIONS
 
 # --- estratégias do design (Testing Strategy) --------------------------------
 

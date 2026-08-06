@@ -1,0 +1,10 @@
+# Ambiente de produção — GPU NVIDIA (servidor EC2 g4dn/g5, CUDA 11.8+)
+# Instale com: pip install -r requirements/gpu.txt
+-r base.txt
+
+# PyTorch com suporte CUDA 11.8
+# Para CUDA 12.x troque cu118 por cu121
+torch>=2.2.0 --index-url https://download.pytorch.org/whl/cu118
+
+# ONNX Runtime GPU
+onnxruntime-gpu==1.20.1

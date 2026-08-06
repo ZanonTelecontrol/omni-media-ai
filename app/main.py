@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse
 from app.routes import router
 from app.routes.analysis import router as analysis_router
 from app.routes.classification import router as classification_router
+from app.routes.safety import router as safety_router
 from app.routes.text_interpretation import router as text_interpretation_router
 from app.routes.vision import router as vision_router
 from app.services.classification_service import ClassificationService
@@ -98,6 +99,7 @@ app.include_router(router)
 app.include_router(vision_router)
 app.include_router(analysis_router)
 app.include_router(classification_router)
+app.include_router(safety_router)
 app.include_router(text_interpretation_router)
 
 

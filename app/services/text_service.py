@@ -19,7 +19,17 @@ import os
 import time
 
 import torch
+from groq import APIConnectionError, APITimeoutError
+from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
 from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from app.utils.config import (
+    get_groq_model,
+    get_text_backend,
+    get_text_local_model,
+    get_text_max_tokens,
+    get_text_num_threads,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -51,19 +61,12 @@ _USER_PROMPT_TEMPLATE = (
 # Configurações do backend Groq
 # ---------------------------------------------------------------------------
 _DEFAULT_GROQ_MODEL = "llama-3.1-8b-instant"
-
-# ---------------------------------------------------------------------------
-# Configurações do backend local
-# ---------------------------------------------------------------------------
 _DEFAULT_LOCAL_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
-_DEFAULT_NUM_THREADS = os.cpu_count() or 4
+_DEFAULT_NUM_THREADS = 4
 
 
 def _get_max_tokens() -> int:
-    try:
-        return int(os.getenv("TEXT_MAX_NEW_TOKENS", _DEFAULT_MAX_TOKENS))
-    except ValueError:
-        return _DEFAULT_MAX_TOKENS
+    return get_text_max_tokens()
 
 
 class TextService:
@@ -76,7 +79,7 @@ class TextService:
     """
 
     def __init__(self) -> None:
-        self._backend: str = os.getenv("TEXT_BACKEND", "groq").strip().lower()
+        self._backend: str = get_text_backend()
         # Groq
         self._groq_client = None
         # Local
@@ -105,15 +108,12 @@ class TextService:
                 "Adicione a chave no .env ou mude TEXT_BACKEND=local."
             )
         self._groq_client = Groq(api_key=api_key)
-        logger.info(
-            "TextService inicializado (backend=groq | modelo=%s).",
-            os.getenv("GROQ_MODEL", _DEFAULT_GROQ_MODEL),
-        )
+        logger.info("TextService inicializado (backend=groq | modelo=%s).", get_groq_model())
 
     def _load_local(self) -> None:
-        num_threads = int(os.getenv("TEXT_NUM_THREADS", _DEFAULT_NUM_THREADS))
+        num_threads = get_text_num_threads()
         torch.set_num_threads(num_threads)
-        model_name = os.getenv("TEXT_MODEL_NAME", _DEFAULT_LOCAL_MODEL).strip()
+        model_name = get_text_local_model()
         logger.info("TextService carregando modelo local '%s' (bfloat16)...", model_name)
         try:
             self._model = AutoModelForCausalLM.from_pretrained(
@@ -147,27 +147,36 @@ class TextService:
         return self._interpret_local(text, limit)
 
     def _interpret_groq(self, text: str, max_tokens: int) -> str:
-        model = os.getenv("GROQ_MODEL", _DEFAULT_GROQ_MODEL).strip()
+        model = get_groq_model()
         try:
-            response = self._groq_client.chat.completions.create(
-                model=model,
-                messages=[
-                    {"role": "system", "content": _SYSTEM_PROMPT},
-                    {"role": "user", "content": _USER_PROMPT_TEMPLATE.format(text=text)},
-                ],
-                max_tokens=max_tokens,
-                temperature=0.1,
-            )
-            result = response.choices[0].message.content or ""
-            logger.info(
-                "Groq respondeu: modelo=%s | input=%d | output=%d tokens",
-                model,
-                response.usage.prompt_tokens,
-                response.usage.completion_tokens,
-            )
-            return result
+            return self._call_groq(model, text, max_tokens)
         except Exception as exc:
             raise ValueError(f"Erro na chamada ao Groq: {exc}") from exc
+
+    @retry(
+        retry=retry_if_exception_type((APIConnectionError, APITimeoutError)),
+        stop=stop_after_attempt(3),
+        wait=wait_exponential(multiplier=1, min=1, max=8),
+        reraise=True,
+    )
+    def _call_groq(self, model: str, text: str, max_tokens: int) -> str:
+        response = self._groq_client.chat.completions.create(
+            model=model,
+            messages=[
+                {"role": "system", "content": _SYSTEM_PROMPT},
+                {"role": "user", "content": _USER_PROMPT_TEMPLATE.format(text=text)},
+            ],
+            max_tokens=max_tokens,
+            temperature=0.1,
+        )
+        result = response.choices[0].message.content or ""
+        logger.info(
+            "Groq respondeu: modelo=%s | input=%d | output=%d tokens",
+            model,
+            response.usage.prompt_tokens,
+            response.usage.completion_tokens,
+        )
+        return result
 
     def _interpret_local(self, text: str, max_tokens: int) -> str:
         prompt = self._tokenizer.apply_chat_template(

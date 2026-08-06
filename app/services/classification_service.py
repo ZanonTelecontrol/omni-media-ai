@@ -15,6 +15,8 @@ import torch
 from PIL import Image
 from transformers import CLIPModel, CLIPProcessor
 
+from app.utils.config import get_clip_model_name, get_clip_threshold
+
 logger = logging.getLogger(__name__)
 
 _DEFAULT_MODEL_NAME = "openai/clip-vit-base-patch32"
@@ -26,17 +28,6 @@ _DEFAULT_THRESHOLD = 0.25
 # Prefixo adicionado a cada label para melhorar a similaridade com CLIP.
 # CLIP foi treinado com frases, não palavras soltas.
 _LABEL_PREFIX = "a photo of"
-
-
-def _get_threshold() -> float:
-    try:
-        v = float(os.getenv("CLIP_THRESHOLD", _DEFAULT_THRESHOLD))
-        if not 0.0 <= v <= 1.0:
-            raise ValueError
-        return v
-    except ValueError:
-        logger.warning("CLIP_THRESHOLD inválido, usando padrão %.2f", _DEFAULT_THRESHOLD)
-        return _DEFAULT_THRESHOLD
 
 
 class ClassificationService:
@@ -63,7 +54,7 @@ class ClassificationService:
         if self.is_available:
             return
 
-        model_name = os.getenv("CLIP_MODEL_NAME", _DEFAULT_MODEL_NAME).strip()
+        model_name = get_clip_model_name()
         logger.info("Carregando ClassificationService (CLIP) '%s'...", model_name)
         try:
             self._model = CLIPModel.from_pretrained(model_name)
@@ -100,7 +91,7 @@ class ClassificationService:
         if not labels:
             return {}
 
-        thr = threshold if threshold is not None else _get_threshold()
+        thr = threshold if threshold is not None else get_clip_threshold()
 
         try:
             image = Image.open(image_path).convert("RGB")

@@ -1,6 +1,4 @@
-import json
 import logging
-import os
 import time
 from pathlib import Path
 
@@ -13,9 +11,14 @@ from transformers import (
     Qwen2_5_VLForConditionalGeneration,
 )
 
-logger = logging.getLogger(__name__)
+from app.utils.config import (
+    get_vision_model_name,
+    get_vision_max_image_size,
+    get_vision_max_new_tokens,
+    get_vision_num_threads,
+)
 
-MODEL_NAME = "Qwen/Qwen2.5-VL-3B-Instruct"
+logger = logging.getLogger(__name__)
 
 # ---------------------------------------------------------------------------
 # Modelos disponíveis — altere VISION_MODEL_NAME no .env para trocar.
@@ -38,17 +41,6 @@ _MODEL_CLASS = {
     "Qwen/Qwen2.5-VL-7B-Instruct":  Qwen2_5_VLForConditionalGeneration,
 }
 
-# Campos de análise suportados e sua descrição curta para o prompt dinâmico
-TASK_FIELDS = {
-    "objetos":  "objetos principais presentes na imagem",
-    "pessoas":  "pessoas visíveis e suas ações",
-    "produtos": "produtos identificáveis",
-    "marcas":   "marcas ou logotipos visíveis",
-    "acoes":    "ações ou eventos em andamento",
-    "danos":    "danos, avarias ou anomalias aparentes",
-    "textos":   "textos legíveis presentes na imagem",
-}
-
 # Prompt padrão usado quando nenhuma task é especificada (comportamento legado)
 DEFAULT_PROMPT = (
     "Descreva detalhadamente o conteúdo desta imagem em português brasileiro. "
@@ -63,41 +55,6 @@ DEFAULT_PROMPT = (
     "Responda exclusivamente em português brasileiro, sem usar outro idioma."
 )
 
-# Resolução máxima antes de enviar ao modelo — configurável via VISION_MAX_IMAGE_SIZE
-# Formato: largura inteira (a altura é mantida proporcionalmente via thumbnail)
-_DEFAULT_MAX_IMAGE_SIZE = 384
-
-# Número máximo de tokens gerados — configurável via VISION_MAX_NEW_TOKENS
-_DEFAULT_MAX_NEW_TOKENS = 128
-
-# Número de threads de inferência — configurável via VISION_NUM_THREADS
-# Padrão: todos os núcleos físicos disponíveis
-_DEFAULT_NUM_THREADS = os.cpu_count() or 4
-
-
-def _get_max_image_size() -> int:
-    try:
-        return int(os.getenv("VISION_MAX_IMAGE_SIZE", _DEFAULT_MAX_IMAGE_SIZE))
-    except ValueError:
-        logger.warning("VISION_MAX_IMAGE_SIZE inválido, usando padrão %d", _DEFAULT_MAX_IMAGE_SIZE)
-        return _DEFAULT_MAX_IMAGE_SIZE
-
-
-def _get_max_new_tokens() -> int:
-    try:
-        return int(os.getenv("VISION_MAX_NEW_TOKENS", _DEFAULT_MAX_NEW_TOKENS))
-    except ValueError:
-        logger.warning("VISION_MAX_NEW_TOKENS inválido, usando padrão %d", _DEFAULT_MAX_NEW_TOKENS)
-        return _DEFAULT_MAX_NEW_TOKENS
-
-
-def _get_num_threads() -> int:
-    try:
-        return int(os.getenv("VISION_NUM_THREADS", _DEFAULT_NUM_THREADS))
-    except ValueError:
-        logger.warning("VISION_NUM_THREADS inválido, usando padrão %d", _DEFAULT_NUM_THREADS)
-        return _DEFAULT_NUM_THREADS
-
 
 def _resize_image(image_path: str, override_size: int | None = None) -> None:
     """
@@ -105,7 +62,7 @@ def _resize_image(image_path: str, override_size: int | None = None) -> None:
     Usa thumbnail para preservar proporção.
     override_size tem precedência sobre VISION_MAX_IMAGE_SIZE.
     """
-    size = override_size if override_size is not None else _get_max_image_size()
+    size = override_size if override_size is not None else get_vision_max_image_size()
     img = Image.open(image_path)
     if img.width > size or img.height > size:
         img.thumbnail((size, size), Image.LANCZOS)
@@ -114,11 +71,6 @@ def _resize_image(image_path: str, override_size: int | None = None) -> None:
 
 
 class VisionService:
-    # Mantido para compatibilidade com testes existentes que verificam o prompt
-    _PROMPT = (
-        "Analise a imagem e retorne apenas um JSON válido, sem texto adicional. "
-        "Responda apenas com o JSON."
-    )
 
     def __init__(self) -> None:
         self._model = None
@@ -153,14 +105,8 @@ class VisionService:
                 "- Responda apenas com o JSON."
             )
 
-        def _default_value(t: str) -> str:
-            # Todos os campos usam [] para suportar múltiplos itens (ex: vários cartões)
-            return "[]"
-        fields_json = ",\n  ".join(f'"{t}": {_default_value(t)}' for t in tasks)
-        fields_desc = "\n".join(
-            f"- {t}: {TASK_FIELDS[t]}" if t in TASK_FIELDS else f"- {t}: {t}"
-            for t in tasks
-        )
+        fields_json = ",\n  ".join(f'"{t}": []' for t in tasks)
+        fields_desc = "\n".join(f"- {t}" for t in tasks)
 
         return (
             "Analise a imagem e retorne apenas um JSON válido, sem texto adicional.\n\n"
@@ -196,11 +142,11 @@ class VisionService:
         if self.is_available:
             return
 
-        num_threads = _get_num_threads()
+        num_threads = get_vision_num_threads()
         torch.set_num_threads(num_threads)
         logger.info("Torch threads configurado: %d", num_threads)
 
-        model_name = os.getenv("VISION_MODEL_NAME", _DEFAULT_MODEL_NAME).strip()
+        model_name = get_vision_model_name()
         model_cls = _MODEL_CLASS.get(model_name)
         if model_cls is None:
             # Modelo não mapeado — tenta Qwen2.5-VL como fallback e avisa
@@ -291,7 +237,7 @@ class VisionService:
             with torch.no_grad():
                 generated_ids = self._model.generate(
                     **inputs,
-                    max_new_tokens=max_tokens or _get_max_new_tokens(),
+                    max_new_tokens=max_tokens or get_vision_max_new_tokens(),
                 )
 
             # T5/T6 — geração concluída (síncrono: T5 == T6)
@@ -326,88 +272,6 @@ class VisionService:
             raise  # propaga RuntimeError do modelo diretamente
         except Exception as exc:
             raise ValueError(f"Imagem indecodificável: {image_path!r}: {exc}") from exc
-
-    def extract_from_text(self, text: str, max_tokens: int | None = None) -> str:
-        """
-        Extrai informações estruturadas de um texto via o modelo de linguagem.
-
-        Envia apenas texto (sem imagem) ao modelo com um prompt que instrui
-        a retornar um JSON com todos os campos identificáveis.
-
-        Args:
-            text: texto extraído por OCR ou qualquer fonte.
-            max_tokens: máximo de tokens gerados. Se None, usa VISION_MAX_NEW_TOKENS.
-
-        Returns:
-            String JSON com os campos extraídos, ou string bruta em caso de falha.
-
-        Raises:
-            RuntimeError: se load_model() não foi chamado com sucesso.
-        """
-        if not self.is_available:
-            raise RuntimeError("Modelo não disponível.")
-
-        prompt = (
-            "Analise o texto abaixo e retorne apenas um JSON válido com todas as "
-            "informações identificáveis organizadas em campos descritivos.\n"
-            "Extraia tudo que for relevante: nomes, datas, valores, endereços, "
-            "documentos, códigos, itens, totais e qualquer outro dado presente.\n"
-            "Regras:\n"
-            "- Retorne apenas o JSON, sem texto adicional.\n"
-            "- Use chaves em português e snake_case.\n"
-            "- Se um campo tiver múltiplos valores, use uma lista.\n"
-            "- Não invente dados que não estão no texto.\n\n"
-            f"Texto:\n{text}"
-        )
-
-        messages = [
-            {
-                "role": "user",
-                "content": [{"type": "text", "text": prompt}],
-            }
-        ]
-
-        try:
-            t0 = time.monotonic()
-            text_input = self._processor.apply_chat_template(
-                messages, tokenize=False, add_generation_prompt=True
-            )
-            inputs = self._processor(
-                text=[text_input],
-                return_tensors="pt",
-                padding=True,
-            )
-            inputs = {
-                k: v.to(torch.bfloat16) if v.dtype == torch.float32 else v
-                for k, v in inputs.items()
-            }
-
-            logger.info("[extract_from_text] input_tokens=%s", inputs.get("input_ids", torch.tensor([])).shape[-1])
-
-            with torch.no_grad():
-                generated_ids = self._model.generate(
-                    **inputs,
-                    max_new_tokens=max_tokens or _get_max_new_tokens(),
-                )
-
-            input_ids = inputs["input_ids"]
-            generated_ids_trimmed = [
-                out_ids[len(in_ids):]
-                for in_ids, out_ids in zip(input_ids, generated_ids)
-            ]
-            output_text = self._processor.batch_decode(
-                generated_ids_trimmed,
-                skip_special_tokens=True,
-                clean_up_tokenization_spaces=False,
-            )
-
-            logger.info("[extract_from_text] concluído: %dms", int((time.monotonic() - t0) * 1000))
-            return output_text[0]
-
-        except RuntimeError:
-            raise
-        except Exception as exc:
-            raise ValueError(f"Erro ao processar texto: {exc}") from exc
 
     @property
     def is_available(self) -> bool:

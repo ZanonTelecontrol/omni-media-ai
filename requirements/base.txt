@@ -1,18 +1,14 @@
+# Dependências comuns a todos os ambientes
 fastapi==0.115.6
 uvicorn[standard]==0.34.0
 faster-whisper==1.1.1
 python-multipart==0.0.20
-hypothesis==6.131.5
-pytest==8.3.5
-pytest-asyncio==0.25.3
-httpx==0.28.1
-transformers>=4.49.0
-torch>=2.2.0
-qwen-vl-utils>=0.0.8
 python-dotenv>=1.0.0
-onnxruntime==1.20.1
-pytesseract==0.3.13
+transformers>=4.49.0
+qwen-vl-utils>=0.0.8
 huggingface_hub>=0.26.0
 pillow>=10.0.0
 numpy>=1.24.0
+pytesseract==0.3.13
 groq>=0.11.0
+tenacity>=9.0.0

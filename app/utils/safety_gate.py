@@ -53,6 +53,13 @@ REASON_TIMEOUT = "timeout"
 REASON_EXCEPTION = "excecao"
 REASON_MALFORMED = "malformado"
 
+# Descrições legíveis das categorias de segurança
+_CATEGORY_LABELS: dict[str, str] = {
+    "sfw":  "Safe For Work",
+    "nsfw": "Not Safe For Work",
+    "nsfl": "Not Safe For Life",
+}
+
 
 class _GateAbandoned(Exception):
     """
@@ -317,7 +324,7 @@ def sensitive_response(category: str, score: float) -> JSONResponse:
         content={
             "success": True,
             "sensivel": True,
-            "categoria": category,
+            "categoria": _CATEGORY_LABELS.get(category, category),
             "score": float(score),
         },
     )

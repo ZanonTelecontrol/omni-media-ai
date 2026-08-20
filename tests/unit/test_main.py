@@ -115,15 +115,18 @@ class TestLifespanLoadsSafetyAndOcrServices:
         mock_transcription_service = MagicMock()
         mock_safety_service = MagicMock()
         mock_ocr_service = MagicMock()
+        mock_document_analysis_service = MagicMock()
         mock_vision_service = MagicMock()
 
         with patch("app.main.TranscriptionService", return_value=mock_transcription_service), \
              patch("app.main.SafetyService", return_value=mock_safety_service), \
              patch("app.main.OcrService", return_value=mock_ocr_service), \
+             patch("app.main.DocumentAnalysisService", return_value=mock_document_analysis_service), \
              patch("app.main.VisionService", return_value=mock_vision_service):
             async with lifespan(test_app):
                 assert test_app.state.safety_service is mock_safety_service
                 assert test_app.state.ocr_service is mock_ocr_service
+                assert test_app.state.document_analysis_service is mock_document_analysis_service
 
     @pytest.mark.asyncio
     async def test_lifespan_safety_service_failure_aborts_before_state_assignment(self):
@@ -187,4 +190,5 @@ class TestRegisteredRoutes:
         paths = [r.path for r in main_app.routes]
         assert "/transcreverAudio" in paths
         assert "/extrairTextoImagem" in paths
+        assert "/analisarDocumento" in paths
         assert "/descreverImagem" in paths

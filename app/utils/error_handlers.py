@@ -28,5 +28,11 @@ MSG_INTERNAL_ERROR   = "Erro interno ao processar o áudio."
 MSG_IMAGE_INVALID    = "Arquivo inválido."
 MSG_IMAGE_ERROR      = "Erro ao analisar a imagem."
 
+MSG_DOCUMENT_INVALID = "Arquivo de documento inválido ou formato não suportado."
+MSG_DOCUMENT_STORAGE_ERROR = "Não foi possível armazenar o documento para análise."
+MSG_DOCUMENT_PROCESSING_ERROR = "Não foi possível analisar o documento."
+MSG_DOCUMENT_INTERPRETATION_ERROR = "Não foi possível interpretar o documento estruturado."
+MSG_DOCUMENT_EMPTY = "Nenhum conteúdo estruturado foi identificado no documento."
+
 # Gate de Segurança: mensagem única para qualquer falha de verificação (fail-closed)
 MSG_SAFETY_UNVERIFIED = "Não foi possível verificar a segurança da imagem. Exibição bloqueada."

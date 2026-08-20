@@ -25,12 +25,18 @@ VALID_MODEL_VARIANTS = frozenset({"xs", "s", "m", "l"})
 DEFAULT_SAFETY_TIMEOUT_MS = 5000
 DEFAULT_OCR_DOCUMENT_MIN_CHARS = 40
 DEFAULT_OCR_LANGUAGE = "por"
+DEFAULT_DOCUMENT_ANALYSIS_ENGINE = "pp-structure-v3"
+DEFAULT_DOCUMENT_ANALYSIS_DEVICE = "cpu"
+DEFAULT_DOCUMENT_ANALYSIS_ENABLE_MKLDNN = False
 
 ENV_SAFETY_THRESHOLD = "SAFETY_THRESHOLD"
 ENV_SAFETY_MODEL_VARIANT = "SAFETY_MODEL_VARIANT"
 ENV_SAFETY_TIMEOUT_MS = "SAFETY_TIMEOUT_MS"
 ENV_OCR_DOCUMENT_MIN_CHARS = "OCR_DOCUMENT_MIN_CHARS"
 ENV_OCR_LANGUAGE = "OCR_LANGUAGE"
+ENV_DOCUMENT_ANALYSIS_ENGINE = "DOCUMENT_ANALYSIS_ENGINE"
+ENV_DOCUMENT_ANALYSIS_DEVICE = "DOCUMENT_ANALYSIS_DEVICE"
+ENV_DOCUMENT_ANALYSIS_ENABLE_MKLDNN = "DOCUMENT_ANALYSIS_ENABLE_MKLDNN"
 
 
 def get_safety_threshold() -> float:
@@ -139,6 +145,40 @@ def get_ocr_language() -> str:
     return raw
 
 
+def get_document_analysis_engine() -> str:
+    """Retorna o motor suportado para análise estrutural de documentos."""
+    raw = os.getenv(ENV_DOCUMENT_ANALYSIS_ENGINE, DEFAULT_DOCUMENT_ANALYSIS_ENGINE).strip().lower()
+    if raw != DEFAULT_DOCUMENT_ANALYSIS_ENGINE:
+        return _default(
+            ENV_DOCUMENT_ANALYSIS_ENGINE,
+            DEFAULT_DOCUMENT_ANALYSIS_ENGINE,
+            f"não suportado ({raw!r})",
+        )
+    return raw
+
+
+def get_document_analysis_device() -> str:
+    """Retorna o dispositivo do Paddle; CPU é o padrão seguro da API."""
+    raw = os.getenv(ENV_DOCUMENT_ANALYSIS_DEVICE, DEFAULT_DOCUMENT_ANALYSIS_DEVICE).strip().lower()
+    if not raw:
+        return _default(ENV_DOCUMENT_ANALYSIS_DEVICE, DEFAULT_DOCUMENT_ANALYSIS_DEVICE, "vazio")
+    return raw
+
+
+def get_document_analysis_enable_mkldnn() -> bool:
+    """Desativa oneDNN por padrão para compatibilidade do PP-StructureV3 em CPU."""
+    raw = os.getenv(ENV_DOCUMENT_ANALYSIS_ENABLE_MKLDNN, "false").strip().lower()
+    if raw in {"true", "1", "yes", "sim"}:
+        return True
+    if raw in {"false", "0", "no", "nao", "não"}:
+        return False
+    return _default(
+        ENV_DOCUMENT_ANALYSIS_ENABLE_MKLDNN,
+        DEFAULT_DOCUMENT_ANALYSIS_ENABLE_MKLDNN,
+        f"inválido ({raw!r})",
+    )
+
+
 def _parse_int(raw: str) -> int | None:
     """Converte `raw` para `int`, retornando `None` quando não é um inteiro."""
     try:
@@ -222,19 +262,70 @@ def get_clip_threshold() -> float:
 # TextService
 # ---------------------------------------------------------------------------
 
+_TEXT_BACKENDS = frozenset({"groq", "local"})
+
+
+def _get_text_backend_env(name: str, default: str) -> str:
+    value = os.getenv(name, default).strip().lower()
+    if value not in _TEXT_BACKENDS:
+        logger.warning("%s inválido (%r), usando padrão %s", name, value, default)
+        return default
+    return value
+
+
 def get_text_backend() -> str:
-    return os.getenv("TEXT_BACKEND", "groq").strip().lower()
+    """Backend primário: Groq ou modelo local."""
+    return _get_text_backend_env("TEXT_BACKEND", "groq")
+
+
+def get_text_fallback_backend() -> str:
+    """Backend de contingência usado quando o primário falha."""
+    return _get_text_backend_env("TEXT_FALLBACK_BACKEND", "local")
+
+
+def _get_positive_int_env(name: str, default: int) -> int:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    value = _parse_int(raw)
+    if value is None or value <= 0:
+        logger.warning("%s inválido (%r), usando padrão %d", name, raw, default)
+        return default
+    return value
 
 
 def get_text_max_tokens() -> int:
-    raw = os.getenv("TEXT_MAX_NEW_TOKENS")
-    if raw is None:
-        return 512
-    v = _parse_int(raw)
-    if v is None or v <= 0:
-        logger.warning("TEXT_MAX_NEW_TOKENS inválido (%r), usando padrão 512", raw)
-        return 512
-    return v
+    """Limite padrão do Groq; o runtime local usa 128 quando não configurado."""
+    return _get_positive_int_env("TEXT_MAX_NEW_TOKENS", 512)
+
+
+def get_text_local_max_tokens() -> int:
+    """Teto absoluto de tokens de saída do runtime local."""
+    return _get_positive_int_env("TEXT_MAX_NEW_TOKENS", 1024)
+
+
+def get_text_local_repeat_penalty() -> float:
+    """Penalidade de repetição do llama.cpp, limitada a valores seguros."""
+    raw = os.getenv("TEXT_LOCAL_REPEAT_PENALTY", "1.15")
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        logger.warning("TEXT_LOCAL_REPEAT_PENALTY inválido (%r), usando padrão 1.15", raw)
+        return 1.15
+    if not 1.0 <= value <= 2.0:
+        logger.warning("TEXT_LOCAL_REPEAT_PENALTY fora do intervalo [1.0, 2.0] (%r), usando padrão 1.15", raw)
+        return 1.15
+    return value
+
+
+def get_text_dynamic_tokens() -> bool:
+    raw = os.getenv("TEXT_DYNAMIC_TOKENS", "true").strip().lower()
+    if raw in {"true", "1", "yes", "sim"}:
+        return True
+    if raw in {"false", "0", "no", "nao", "não"}:
+        return False
+    logger.warning("TEXT_DYNAMIC_TOKENS inválido (%r), usando padrão true", raw)
+    return True
 
 
 def get_groq_model() -> str:
@@ -245,17 +336,39 @@ def get_text_local_model() -> str:
     return os.getenv("TEXT_MODEL_NAME", "Qwen/Qwen2.5-1.5B-Instruct").strip()
 
 
+def get_text_local_runtime() -> str:
+    value = os.getenv("TEXT_LOCAL_RUNTIME", "transformers").strip().lower()
+    if value not in {"transformers", "llamacpp"}:
+        logger.warning("TEXT_LOCAL_RUNTIME inválido (%r), usando padrão transformers", value)
+        return "transformers"
+    return value
+
+
+def get_text_local_dtype() -> str:
+    value = os.getenv("TEXT_LOCAL_DTYPE", "float32").strip().lower()
+    if value not in {"float32", "bfloat16"}:
+        logger.warning("TEXT_LOCAL_DTYPE inválido (%r), usando padrão float32", value)
+        return "float32"
+    return value
+
+
 def get_text_num_threads() -> int:
-    import os as _os
-    default = _os.cpu_count() or 4
-    raw = os.getenv("TEXT_NUM_THREADS")
-    if raw is None:
-        return default
-    v = _parse_int(raw)
-    if v is None or v <= 0:
-        logger.warning("TEXT_NUM_THREADS inválido (%r), usando padrão %d", raw, default)
-        return default
-    return v
+    # Limita o padrão a 8 para não ocupar todas as threads lógicas em CPU.
+    default = min(os.cpu_count() or 4, 8)
+    return _get_positive_int_env("TEXT_NUM_THREADS", default)
+
+
+def get_text_num_interop_threads() -> int:
+    # A geração é sequencial por token; um único pool inter-op evita sobrecarga.
+    return _get_positive_int_env("TEXT_NUM_INTEROP_THREADS", 1)
+
+
+def get_text_local_model_path() -> str:
+    return os.getenv("TEXT_LOCAL_MODEL_PATH", "").strip()
+
+
+def get_text_local_context_size() -> int:
+    return _get_positive_int_env("TEXT_LOCAL_CONTEXT_SIZE", 2048)
 
 
 # ---------------------------------------------------------------------------

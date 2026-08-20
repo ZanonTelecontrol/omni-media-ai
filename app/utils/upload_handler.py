@@ -79,6 +79,100 @@ def validate_magic_bytes(content: bytes) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Validação e pipeline de documentos (PP-StructureV3)
+# ---------------------------------------------------------------------------
+
+ACCEPTED_DOCUMENT_EXTENSIONS = ACCEPTED_IMAGE_EXTENSIONS | {"pdf"}
+DOCUMENT_MIME_TYPES = {
+    "jpg": {"image/jpeg"},
+    "jpeg": {"image/jpeg"},
+    "png": {"image/png"},
+    "webp": {"image/webp"},
+    "pdf": {"application/pdf"},
+}
+
+
+def validate_document_extension(filename: str | None) -> str:
+    """Valida extensão de imagem ou PDF para análise estrutural."""
+    ext = extract_extension(filename)
+    if ext not in ACCEPTED_DOCUMENT_EXTENSIONS:
+        raise ValueError(f"Extensão de documento não suportada: {ext!r}")
+    return ext
+
+
+def validate_document_mime(upload: UploadFile, extension: str) -> None:
+    """Valida a família MIME; o formato exato é confirmado pelos bytes reais."""
+    content_type = (upload.content_type or "").split(";", 1)[0].strip().lower()
+    if content_type == "application/octet-stream":
+        logger.info("[document-analysis] MIME genérico recebido para .%s; validando pelos bytes.", extension)
+        return
+
+    expected_types = {"application/pdf"} if extension == "pdf" else {
+        "image/jpeg", "image/png", "image/webp"
+    }
+    if content_type not in expected_types:
+        raise ValueError(f"MIME incompatível com .{extension}: {content_type or 'ausente'}")
+
+
+def validate_document_content(content: bytes, extension: str) -> None:
+    """Valida bytes, integridade básica de imagem e estrutura mínima de PDF."""
+    if not content:
+        raise ValueError("Arquivo vazio.")
+    if extension == "pdf":
+        if not content.startswith(b"%PDF-") or b"%%EOF" not in content[-1024:]:
+            raise ValueError("PDF inválido ou corrompido.")
+        return
+
+    validate_magic_bytes(content)
+    try:
+        from io import BytesIO
+        from PIL import Image
+        with Image.open(BytesIO(content)) as image:
+            image.verify()
+    except Exception as exc:
+        raise ValueError("Imagem inválida ou corrompida.") from exc
+
+
+@asynccontextmanager
+async def document_pipeline(upload: UploadFile | None):
+    """Valida e armazena temporariamente documentos para PP-StructureV3."""
+    from app.utils.error_handlers import MSG_DOCUMENT_INVALID, MSG_DOCUMENT_STORAGE_ERROR
+    from fastapi.responses import JSONResponse
+
+    ctx: dict = {"response": None, "temp_path": None, "content": None}
+    try:
+        if upload is None:
+            raise ValueError("Campo file ausente.")
+        extension = validate_document_extension(upload.filename)
+        validate_document_mime(upload, extension)
+        content = await read_and_validate_size(upload)
+        validate_document_content(content, extension)
+    except ValueError as exc:
+        logger.warning("[document-analysis] validação falhou: %s", exc)
+        ctx["response"] = JSONResponse(
+            status_code=400, content={"success": False, "error": MSG_DOCUMENT_INVALID}
+        )
+        yield ctx
+        return
+
+    try:
+        temp_path = save_temp_file(content, extension)
+    except OSError as exc:
+        logger.exception("[document-analysis] falha ao salvar arquivo temporário: %s", exc)
+        ctx["response"] = JSONResponse(
+            status_code=507, content={"success": False, "error": MSG_DOCUMENT_STORAGE_ERROR}
+        )
+        yield ctx
+        return
+
+    ctx.update(temp_path=temp_path, content=content)
+    try:
+        yield ctx
+    finally:
+        remove_temp_file(temp_path)
+
+
+# ---------------------------------------------------------------------------
 # Leitura, gravação e remoção de arquivos
 # ---------------------------------------------------------------------------
 

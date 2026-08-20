@@ -13,6 +13,7 @@ from typing import Annotated
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import JSONResponse
 
+from app.services.text_service import LocalContextError
 from app.utils.error_handlers import MSG_IMAGE_ERROR
 
 logger = logging.getLogger(__name__)
@@ -98,6 +99,9 @@ async def interpretar_texto(
             content={"success": True, "dados": dados}
         )
 
+    except LocalContextError as exc:
+        logger.warning("Contexto local insuficiente: %s", exc)
+        return JSONResponse(status_code=422, content={"success": False, "error": "Texto excede o contexto disponível para interpretação local."})
     except Exception:
         logger.exception("Falha ao interpretar texto")
         return _processing_error_response()

@@ -1,0 +1,6 @@
+# Runtime opcional local GGUF/llama.cpp para Qwen2.5-1.5B-Instruct Q4_K_M.
+# Instale somente no host que possuir o arquivo .gguf:
+# pip install -r requirements/llama-cpp.txt
+-r production.txt
+
+llama-cpp-python==0.3.16

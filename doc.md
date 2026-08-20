@@ -140,9 +140,16 @@ Todos os modelos locais carregam em `bfloat16` para economizar memória. O núme
 | `TEXT_BACKEND` | `groq` | `groq` (API) ou `local` (modelo local) |
 | `GROQ_API_KEY` | — | Chave do Groq (obrigatória com `TEXT_BACKEND=groq`) |
 | `GROQ_MODEL` | `llama-3.1-8b-instant` | Modelo Groq |
-| `TEXT_MODEL_NAME` | `Qwen/Qwen2.5-1.5B-Instruct` | Modelo local (`TEXT_BACKEND=local`) |
-| `TEXT_MAX_NEW_TOKENS` | `512` | Máximo de tokens gerados |
-| `TEXT_NUM_THREADS` | `os.cpu_count()` | Threads (backend local) |
+| `TEXT_LOCAL_RUNTIME` | `transformers` | Runtime local: `transformers` ou `llamacpp` |
+| `TEXT_MODEL_NAME` | `Qwen/Qwen2.5-1.5B-Instruct` | Modelo Hugging Face para `transformers` |
+| `TEXT_LOCAL_DTYPE` | `float32` | `float32` ou `bfloat16`; prefira FP32 em CPU sem BF16 nativo |
+| `TEXT_MAX_NEW_TOKENS` | `128` local / `512` Groq | Máximo de tokens gerados; variável configurável por ambiente |
+| `TEXT_NUM_THREADS` | `min(os.cpu_count(), 8)` | Threads intra-op do runtime local |
+| `TEXT_NUM_INTEROP_THREADS` | `1` | Threads inter-op do PyTorch local |
+| `TEXT_LOCAL_MODEL_PATH` | — | Caminho do Qwen GGUF, obrigatório com `TEXT_LOCAL_RUNTIME=llamacpp` |
+| `TEXT_LOCAL_CONTEXT_SIZE` | `2048` | Contexto do llama.cpp |
+
+Para preparar o runtime GGUF opcional, instale `pip install -r requirements/llama-cpp.txt`, use um artefato **Qwen2.5-1.5B-Instruct Q4_K_M** e defina `TEXT_LOCAL_RUNTIME=llamacpp` e `TEXT_LOCAL_MODEL_PATH=/caminho/model.gguf`. A rota continua usando o mesmo `TextService`.
 
 ---
 

@@ -36,6 +36,7 @@ async def interpretar_texto(
     request: Request,
     texto: Annotated[str, Form()],
     max_tokens: Annotated[int | None, Form()] = None,
+    repeat_penalty: Annotated[float | None, Form()] = None,
 ) -> JSONResponse:
     """
     POST /interpretarTexto
@@ -63,7 +64,11 @@ async def interpretar_texto(
 
     try:
         text_service = request.app.state.text_service
-        resposta_bruta = text_service.interpret(texto, max_tokens=max_tokens)
+        resposta_bruta = text_service.interpret(
+            texto,
+            max_tokens=max_tokens,
+            repeat_penalty=repeat_penalty,
+        )
         logger.info("[T1] modelo respondeu: %dms", _ms(t0))
 
         # Limpa bloco de código markdown se presente (```json, ```, etc.)

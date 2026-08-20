@@ -220,12 +220,19 @@ class TextService:
         logger.info("[TextService local] device=cpu dtype=Q4_K_M threads=%d interop_threads=%d runtime=llamacpp modelo=%s contexto=%d", threads, interop_threads, model_path.name, self._local_context_size)
         self._llama_model = Llama(model_path=str(model_path), n_ctx=self._local_context_size, n_threads=threads, n_threads_batch=threads, verbose=False)
 
-    def interpret(self, text: str, max_tokens: int | None = None) -> str:
+    def interpret(
+        self,
+        text: str,
+        max_tokens: int | None = None,
+        repeat_penalty: float | None = None,
+    ) -> str:
         if not self.is_available:
             raise RuntimeError("TextService não disponível.")
 
         try:
-            return self._interpret_backend(self._primary_backend, text, max_tokens)
+            return self._interpret_backend(
+                self._primary_backend, text, max_tokens, repeat_penalty
+            )
         except Exception as primary_exc:
             if self._fallback_backend == self._primary_backend:
                 raise
@@ -236,20 +243,28 @@ class TextService:
                 self._fallback_backend,
             )
             try:
-                return self._interpret_backend(self._fallback_backend, text, max_tokens)
+                return self._interpret_backend(
+                    self._fallback_backend, text, max_tokens, repeat_penalty
+                )
             except Exception as fallback_exc:
                 raise RuntimeError(
                     f"Falha nos backends de texto: primário={primary_exc}; fallback={fallback_exc}"
                 ) from fallback_exc
 
-    def _interpret_backend(self, backend: str, text: str, max_tokens: int | None) -> str:
+    def _interpret_backend(
+        self,
+        backend: str,
+        text: str,
+        max_tokens: int | None,
+        repeat_penalty: float | None,
+    ) -> str:
         if backend == "groq":
             limit = max_tokens if max_tokens is not None else get_text_max_tokens()
             return self._interpret_groq(text, limit)
         if backend == "local":
             limit = get_text_local_max_tokens()
             if self._local_runtime == "llamacpp":
-                return self._interpret_llamacpp(text, limit, max_tokens)
+                return self._interpret_llamacpp(text, limit, max_tokens, repeat_penalty)
             return self._interpret_transformers(text, max_tokens if max_tokens is not None else limit)
         raise RuntimeError(f"Backend de texto inválido: {backend}")
 
@@ -304,7 +319,13 @@ class TextService:
         self._log_local_metrics(input_tokens, len(output_ids), max_tokens, total_started, tokenize_ms, lock_wait_ms, generation_ms, decode_ms)
         return result
 
-    def _interpret_llamacpp(self, text: str, configured_max_tokens: int, manual_max_tokens: int | None) -> str:
+    def _interpret_llamacpp(
+        self,
+        text: str,
+        configured_max_tokens: int,
+        manual_max_tokens: int | None,
+        repeat_penalty: float | None = None,
+    ) -> str:
         total_started = time.perf_counter()
         prompt = self._build_llamacpp_prompt(text)
         tokenize_started = time.perf_counter()
@@ -312,7 +333,8 @@ class TextService:
         tokenize_ms = (time.perf_counter() - tokenize_started) * 1000
         input_tokens = len(prompt_tokens)
         budget = calculate_token_budget(len(text), input_tokens, self._local_context_size, configured_max_tokens, manual_max_tokens, get_text_dynamic_tokens())
-        logger.info("[TextService local] runtime=llamacpp model=%s input_chars=%d input_tokens=%d context_size=%d dynamic_max_tokens=%d configured_max_tokens=%d available_output_tokens=%d effective_max_tokens=%d threads=%d", get_text_local_model(), len(text), input_tokens, self._local_context_size, budget.dynamic_max_tokens, budget.configured_max_tokens, budget.available_output_tokens, budget.effective_max_tokens, get_text_num_threads())
+        effective_repeat_penalty = get_text_local_repeat_penalty(repeat_penalty)
+        logger.info("[TextService local] runtime=llamacpp model=%s input_chars=%d input_tokens=%d context_size=%d dynamic_max_tokens=%d configured_max_tokens=%d available_output_tokens=%d effective_max_tokens=%d repeat_penalty=%.2f threads=%d", get_text_local_model(), len(text), input_tokens, self._local_context_size, budget.dynamic_max_tokens, budget.configured_max_tokens, budget.available_output_tokens, budget.effective_max_tokens, effective_repeat_penalty, get_text_num_threads())
         lock_started = time.perf_counter()
         with self._local_lock:
             lock_wait_ms = (time.perf_counter() - lock_started) * 1000
@@ -322,7 +344,7 @@ class TextService:
                 max_tokens=budget.effective_max_tokens,
                 temperature=0.0,
                 top_p=1.0,
-                repeat_penalty=get_text_local_repeat_penalty(),
+                repeat_penalty=effective_repeat_penalty,
                 grammar=self._json_grammar,
             )
             generation_ms = (time.perf_counter() - generation_started) * 1000

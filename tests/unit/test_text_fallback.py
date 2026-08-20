@@ -33,4 +33,4 @@ def test_uses_local_when_groq_fails() -> None:
     service._interpret_llamacpp = MagicMock(return_value='{"origem":"local"}')
 
     assert service.interpret("texto", max_tokens=100) == '{"origem":"local"}'
-    service._interpret_llamacpp.assert_called_once_with("texto", get_text_local_max_tokens(), 100)
+    service._interpret_llamacpp.assert_called_once_with("texto", get_text_local_max_tokens(), 100, None)

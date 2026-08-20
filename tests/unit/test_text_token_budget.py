@@ -49,3 +49,11 @@ def test_repair_truncated_json_keeps_only_complete_top_level_fields():
 
 def test_repair_truncated_json_without_complete_fields_returns_empty_object():
     assert repair_truncated_json_object('{"emitente":"incompleto') == "{}"
+
+
+def test_repeat_penalty_request_override_is_applied(monkeypatch):
+    from app.utils.config import get_text_local_repeat_penalty
+
+    monkeypatch.setenv("TEXT_LOCAL_REPEAT_PENALTY", "1.15")
+    assert get_text_local_repeat_penalty() == 1.15
+    assert get_text_local_repeat_penalty(1.35) == 1.35

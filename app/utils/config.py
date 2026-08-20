@@ -304,9 +304,9 @@ def get_text_local_max_tokens() -> int:
     return _get_positive_int_env("TEXT_MAX_NEW_TOKENS", 1024)
 
 
-def get_text_local_repeat_penalty() -> float:
-    """Penalidade de repetição do llama.cpp, limitada a valores seguros."""
-    raw = os.getenv("TEXT_LOCAL_REPEAT_PENALTY", "1.15")
+def get_text_local_repeat_penalty(override: float | None = None) -> float:
+    """Retorna a penalidade local, priorizando o override de uma requisição."""
+    raw = override if override is not None else os.getenv("TEXT_LOCAL_REPEAT_PENALTY", "1.15")
     try:
         value = float(raw)
     except (TypeError, ValueError):
@@ -315,6 +315,7 @@ def get_text_local_repeat_penalty() -> float:
     if not 1.0 <= value <= 2.0:
         logger.warning("TEXT_LOCAL_REPEAT_PENALTY fora do intervalo [1.0, 2.0] (%r), usando padrão 1.15", raw)
         return 1.15
+    return value
     return value
 
 

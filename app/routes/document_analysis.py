@@ -31,9 +31,15 @@ async def analisar_documento(
     request: Request,
     file: UploadFile | None = File(default=None),
     max_tokens: Annotated[int | None, Form()] = None,
+    repeat_penalty: Annotated[float | None, Form()] = None,
 ) -> JSONResponse:
     """Recebe o arquivo no form-data, preserva sua estrutura e o interpreta."""
-    return await analisar_documento_interpretado(request, file, max_tokens)
+    return await analisar_documento_interpretado(
+        request,
+        file,
+        max_tokens,
+        repeat_penalty,
+    )
 
 
 @router.post("/analisarDocumentoInterpretado")
@@ -41,6 +47,7 @@ async def analisar_documento_interpretado(
     request: Request,
     file: UploadFile | None = File(default=None),
     max_tokens: Annotated[int | None, Form()] = None,
+    repeat_penalty: Annotated[float | None, Form()] = None,
 ) -> JSONResponse:
     """Analisa documento com PP-StructureV3 e interpreta seu contexto estrutural."""
     total_started = time.monotonic()
@@ -57,7 +64,9 @@ async def analisar_documento_interpretado(
 
             interpretation_started = time.monotonic()
             raw_interpretation = request.app.state.text_service.interpret(
-                structured_context, max_tokens=max_tokens
+                structured_context,
+                max_tokens=max_tokens,
+                repeat_penalty=repeat_penalty,
             )
             interpretation_ms = int((time.monotonic() - interpretation_started) * 1000)
             interpretation = json.loads(raw_interpretation)

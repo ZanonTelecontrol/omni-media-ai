@@ -1,142 +1,115 @@
 from contextlib import asynccontextmanager
 import logging
 from pathlib import Path
+
 from dotenv import load_dotenv
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from app.routes import router
-from app.routes.analysis import router as analysis_router
-from app.routes.classification import router as classification_router
-from app.routes.document_analysis import router as document_analysis_router
+
 from app.routes.health import router as health_router
-from app.routes.safety import router as safety_router
-from app.routes.text_interpretation import router as text_interpretation_router
-from app.routes.vision import router as vision_router
-from app.services.classification_service import ClassificationService
-from app.services.document_analysis_service import DocumentAnalysisService
-from app.services.text_service import TextService
-from app.services.ocr_service import OcrService
-from app.services.safety_service import SafetyService
-from app.services.transcription_service import TranscriptionService
-from app.services.vision_service import VisionService
+from app.utils.config import get_enabled_service_names, get_uploads_dir
 from app.utils.error_handlers import MSG_DOCUMENT_INVALID, MSG_IMAGE_INVALID
 
-load_dotenv()  # carrega variáveis do .env antes do startup
+load_dotenv()  # carrega variáveis do .env antes de selecionar o perfil
 
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    format="%(asctime)s %(levelname)s: %(message)s",
     datefmt="%H:%M:%S",
 )
 logger = logging.getLogger(__name__)
 
+# O perfil é definido uma vez por processo. Assim, as rotas e o lifecycle
+# carregam exatamente o mesmo conjunto de serviços durante um cold start.
+ENABLED_SERVICE_NAMES = frozenset(get_enabled_service_names())
+_SERVICE_DEFINITIONS = []
+
+if "transcription" in ENABLED_SERVICE_NAMES:
+    from app.routes import router as transcription_router
+    from app.services.transcription_service import TranscriptionService
+
+    _SERVICE_DEFINITIONS.append(("transcription", "transcription_service", "TranscriptionService", "modelo de transcrição"))
+if "safety" in ENABLED_SERVICE_NAMES:
+    from app.routes.safety import router as safety_router
+    from app.services.safety_service import SafetyService
+
+    _SERVICE_DEFINITIONS.append(("safety", "safety_service", "SafetyService", "SafetyService"))
+if "ocr" in ENABLED_SERVICE_NAMES:
+    from app.routes.analysis import router as analysis_router
+    from app.services.ocr_service import OcrService
+
+    _SERVICE_DEFINITIONS.append(("ocr", "ocr_service", "OcrService", "OcrService"))
+if "document_analysis" in ENABLED_SERVICE_NAMES:
+    from app.routes.document_analysis import router as document_analysis_router
+    from app.services.document_analysis_service import DocumentAnalysisService
+
+    _SERVICE_DEFINITIONS.append(("document_analysis", "document_analysis_service", "DocumentAnalysisService", "PP-StructureV3"))
+if "vision" in ENABLED_SERVICE_NAMES:
+    from app.routes.vision import router as vision_router
+    from app.services.vision_service import VisionService
+
+    _SERVICE_DEFINITIONS.append(("vision", "vision_service", "VisionService", "VisionService"))
+if "classification" in ENABLED_SERVICE_NAMES:
+    from app.routes.classification import router as classification_router
+    from app.services.classification_service import ClassificationService
+
+    _SERVICE_DEFINITIONS.append(("classification", "classification_service", "ClassificationService", "ClassificationService"))
+if "text" in ENABLED_SERVICE_NAMES:
+    from app.routes.text_interpretation import router as text_interpretation_router
+    from app.services.text_service import TextService
+
+    _SERVICE_DEFINITIONS.append(("text", "text_service", "TextService", "TextService"))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Executa startup antes de aceitar conexões e shutdown ao encerrar."""
-    # TranscriptionService (inalterado)
-    service = TranscriptionService()
-    try:
-        service.load_model()
-    except RuntimeError as exc:
-        logger.exception("Falha crítica ao carregar o modelo. Abortando inicialização.")
-        raise
-    app.state.transcription_service = service
+    """Carrega somente os serviços definidos para o perfil deste processo."""
+    app.state.enabled_service_names = ENABLED_SERVICE_NAMES
 
-    # SafetyService (NOVO) — leve: falha de configuração aparece em segundos
-    safety_service = SafetyService()
-    try:
-        safety_service.load_model()
-    except Exception:
-        logger.exception("Falha crítica ao carregar SafetyService.")
-        raise
-    app.state.safety_service = safety_service
-
-    # OcrService (NOVO) — leve: falha de configuração aparece em segundos
-    ocr_service = OcrService()
-    try:
-        ocr_service.load_model()
-    except Exception:
-        logger.exception("Falha crítica ao carregar OcrService.")
-        raise
-    app.state.ocr_service = ocr_service
-
-    # DocumentAnalysisService — PP-StructureV3, carregado uma vez e reutilizado.
-    document_analysis_service = DocumentAnalysisService()
-    try:
-        document_analysis_service.load_model()
-    except Exception:
-        logger.exception("Falha crítica ao carregar PP-StructureV3.")
-        raise
-    app.state.document_analysis_service = document_analysis_service
-
-    # VisionService
-    vs = VisionService()
-    try:
-        vs.load_model()
-    except RuntimeError:
-        logger.exception("Falha crítica ao carregar VisionService.")
-        raise
-    app.state.vision_service = vs
-
-    # ClassificationService (CLIP zero-shot) — leve, ~400 MB
-    cs = ClassificationService()
-    try:
-        cs.load_model()
-    except RuntimeError:
-        logger.exception("Falha crítica ao carregar ClassificationService.")
-        raise
-    app.state.classification_service = cs
-
-    # TextService (LLM puro para interpretação de texto) — ~3 GB
-    ts = TextService()
-    try:
-        ts.load_model()
-    except RuntimeError:
-        logger.exception("Falha crítica ao carregar TextService.")
-        raise
-    app.state.text_service = ts
+    for _, state_name, factory_name, display_name in _SERVICE_DEFINITIONS:
+        service = globals()[factory_name]()
+        try:
+            service.load_model()
+        except Exception:
+            logger.exception("Falha crítica ao carregar %s.", display_name)
+            raise
+        setattr(app.state, state_name, service)
 
     _ensure_uploads_dir()
     yield
-    # shutdown: liberar recursos se necessário
+
 
 def _ensure_uploads_dir() -> None:
-    """Cria o diretório uploads/ se não existir."""
-    Path("uploads").mkdir(parents=True, exist_ok=True)
+    """Cria o diretório temporário configurado, incluindo /tmp no Lambda."""
+    Path(get_uploads_dir()).mkdir(parents=True, exist_ok=True)
+
 
 app = FastAPI(
     title="API IA",
-    description=(
-        "API de inteligência artificial para análise de imagens, transcrição de áudio "
-        "e interpretação de texto.\n\n"
-        "## Rotas disponíveis\n"
-        "| Rota | Descrição |\n"
-        "|------|-----------|\n"
-        "| `POST /descreverImagem` | Descreve o conteúdo de uma imagem via modelo de visão (Qwen) |\n"
-        "| `POST /extrairTextoImagem` | Extrai texto via OCR e identifica CPF, CNPJ, RG e cartão |\n"
-        "| `POST /analisarDocumento` | Recebe arquivo, preserva layout com PP-StructureV3 e interpreta o documento |\n"
-        "| `POST /analisarDocumentoInterpretado` | Alias compatível de análise e interpretação estrutural |\n"
-        "| `POST /classificarImagem` | Detecta presença de conceitos via CLIP (true/false por task) |\n"
-        "| `POST /verificarSeguranca` | Verifica se a imagem contém conteúdo sensível (NSFW/NSFL) |\n"
-        "| `POST /interpretarTexto` | Extrai informações estruturadas de um texto via LLM (Groq) |\n"
-        "| `POST /transcreverAudio` | Transcreve áudio para texto via Whisper |\n"
-        "| `GET  /health` | Status de todos os serviços |\n"
-    ),
+    description="API de análise e interpretação de documentos. O perfil Lambda expõe apenas as rotas compatíveis com sua execução.",
     version="1.0.0",
     lifespan=lifespan,
     docs_url="/docs",
     redoc_url=None,
 )
-app.include_router(router,                   tags=["Áudio"])
-app.include_router(health_router,            tags=["Sistema"])
-app.include_router(vision_router,            tags=["Imagem"])
-app.include_router(analysis_router,          tags=["Imagem"])
-app.include_router(document_analysis_router, tags=["Documentos"])
-app.include_router(classification_router,    tags=["Imagem"])
-app.include_router(safety_router,            tags=["Imagem"])
-app.include_router(text_interpretation_router, tags=["Texto"])
+
+app.include_router(health_router, tags=["Sistema"])
+if "transcription" in ENABLED_SERVICE_NAMES:
+    app.include_router(transcription_router, tags=["Áudio"])
+if "vision" in ENABLED_SERVICE_NAMES:
+    app.include_router(vision_router, tags=["Imagem"])
+if "ocr" in ENABLED_SERVICE_NAMES:
+    app.include_router(analysis_router, tags=["Imagem"])
+if "document_analysis" in ENABLED_SERVICE_NAMES:
+    app.include_router(document_analysis_router, tags=["Documentos"])
+if "classification" in ENABLED_SERVICE_NAMES:
+    app.include_router(classification_router, tags=["Imagem"])
+if "safety" in ENABLED_SERVICE_NAMES:
+    app.include_router(safety_router, tags=["Imagem"])
+if "text" in ENABLED_SERVICE_NAMES:
+    app.include_router(text_interpretation_router, tags=["Texto"])
 
 
 _IMAGE_ROUTE_PATHS = {"/extrairTextoImagem", "/descreverImagem", "/classificarImagem"}

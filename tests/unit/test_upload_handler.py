@@ -132,12 +132,12 @@ class TestSaveTempFile:
     def test_save_returns_path_with_correct_extension(self, tmp_path: Path):
         """
         Verifica que o arquivo é gravado com a extensão correta.
-        Usa patch de UPLOADS_DIR para gravar em diretório temporário.
+        Usa o diretório resolvido pela configuração para gravar em temporário.
         """
         content = b"some bytes"
         extension = "wav"
 
-        with patch("app.utils.upload_handler.UPLOADS_DIR", tmp_path):
+        with patch("app.utils.upload_handler.get_uploads_dir", return_value=str(tmp_path)):
             result = save_temp_file(content, extension)
 
         assert result.suffix == f".{extension}"
@@ -149,7 +149,7 @@ class TestSaveTempFile:
         content = b"data"
         extension = "mp3"
 
-        with patch("app.utils.upload_handler.UPLOADS_DIR", tmp_path):
+        with patch("app.utils.upload_handler.get_uploads_dir", return_value=str(tmp_path)):
             path1 = save_temp_file(content, extension)
             path2 = save_temp_file(content, extension)
 

@@ -1,46 +1,40 @@
-"""
-Rota GET /health
-
-Verifica se a API e todos os serviços estão disponíveis.
-"""
+"""Rota GET /health para os serviços habilitados no perfil atual."""
 
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
 router = APIRouter(tags=["Sistema"])
 
+_SERVICE_STATES = {
+    "transcription": ("transcricao", "transcription_service"),
+    "safety": ("seguranca", "safety_service"),
+    "ocr": ("ocr", "ocr_service"),
+    "document_analysis": ("analise_documento", "document_analysis_service"),
+    "vision": ("visao", "vision_service"),
+    "classification": ("classificacao", "classification_service"),
+    "text": ("texto", "text_service"),
+}
+
 
 @router.get(
     "/health",
     summary="Status da API",
-    description="Retorna o status de cada serviço carregado no startup.",
-    response_description="Status de cada serviço e disponibilidade geral.",
+    description="Retorna o status dos serviços habilitados no startup.",
+    response_description="Status de cada serviço habilitado e disponibilidade geral.",
 )
 async def health(request: Request) -> JSONResponse:
-    """
-    GET /health
-
-    Verifica o status de todos os serviços da API.
-
-    Returns:
-        200: {"status": "ok", "servicos": {...}}
-        503: {"status": "degradado", "servicos": {...}} — algum serviço indisponível
-    """
+    """Verifica somente os serviços previstos pelo perfil ativo."""
+    enabled = getattr(request.app.state, "enabled_service_names", tuple(_SERVICE_STATES))
     servicos = {
-        "transcricao":     getattr(request.app.state, "transcription_service",     None),
-        "seguranca":       getattr(request.app.state, "safety_service",            None),
-        "ocr":             getattr(request.app.state, "ocr_service",               None),
-        "visao":           getattr(request.app.state, "vision_service",            None),
-        "classificacao":   getattr(request.app.state, "classification_service",    None),
-        "texto":           getattr(request.app.state, "text_service",              None),
+        public_name: getattr(request.app.state, state_name, None)
+        for service_name, (public_name, state_name) in _SERVICE_STATES.items()
+        if service_name in enabled
     }
-
     status_servicos = {
         nome: "ok" if svc is not None and getattr(svc, "is_available", True) else "indisponivel"
         for nome, svc in servicos.items()
     }
-
-    todos_ok = all(v == "ok" for v in status_servicos.values())
+    todos_ok = bool(status_servicos) and all(status == "ok" for status in status_servicos.values())
 
     return JSONResponse(
         status_code=200 if todos_ok else 503,

@@ -18,6 +18,14 @@ from fastapi import FastAPI
 from app.main import _ensure_uploads_dir, lifespan
 
 
+@pytest.fixture(autouse=True)
+def mock_services_not_relevant_to_each_test():
+    """Evita carregar modelos reais que não são alvo dos testes de lifecycle."""
+    with patch("app.main.ClassificationService", return_value=MagicMock()), \
+         patch("app.main.TextService", return_value=MagicMock()):
+        yield
+
+
 # ---------------------------------------------------------------------------
 # _ensure_uploads_dir
 # ---------------------------------------------------------------------------

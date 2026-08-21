@@ -28,6 +28,55 @@ DEFAULT_OCR_LANGUAGE = "por"
 DEFAULT_DOCUMENT_ANALYSIS_ENGINE = "pp-structure-v3"
 DEFAULT_DOCUMENT_ANALYSIS_DEVICE = "cpu"
 DEFAULT_DOCUMENT_ANALYSIS_ENABLE_MKLDNN = False
+VALID_APP_RUNTIMES = frozenset({"local", "lambda"})
+LOCAL_ENABLED_SERVICES = (
+    "transcription",
+    "safety",
+    "ocr",
+    "document_analysis",
+    "vision",
+    "classification",
+    "text",
+)
+LAMBDA_ENABLED_SERVICES = ("document_analysis", "text")
+
+
+def get_app_runtime() -> str:
+    """Retorna o perfil de execução da aplicação."""
+    runtime = os.getenv("APP_RUNTIME", "local").strip().lower()
+    if runtime not in VALID_APP_RUNTIMES:
+        logger.warning("APP_RUNTIME inválido (%r), usando perfil local", runtime)
+        return "local"
+    return runtime
+
+
+def get_enabled_service_names() -> tuple[str, ...]:
+    """Seleciona os serviços carregados no startup para o perfil ativo."""
+    if get_app_runtime() == "lambda":
+        return LAMBDA_ENABLED_SERVICES
+    return LOCAL_ENABLED_SERVICES
+
+
+def get_uploads_dir() -> str:
+    """Retorna diretório gravável para uploads temporários."""
+    default = "/tmp/uploads" if get_app_runtime() == "lambda" else "uploads"
+    return os.getenv("UPLOADS_DIR", default).strip() or default
+
+
+def get_max_upload_size_bytes() -> int:
+    """Retorna o limite de upload, adequado ao tipo de execução."""
+    default_mb = 5 if get_app_runtime() == "lambda" else 100
+    raw = os.getenv("MAX_UPLOAD_SIZE_MB")
+    if raw is None:
+        return default_mb * 1024 * 1024
+    value = _parse_int(raw)
+    if value is None or not 1 <= value <= 100:
+        logger.warning(
+            "MAX_UPLOAD_SIZE_MB inválido (%r), usando padrão %d MB", raw, default_mb
+        )
+        return default_mb * 1024 * 1024
+    return value * 1024 * 1024
+
 
 ENV_SAFETY_THRESHOLD = "SAFETY_THRESHOLD"
 ENV_SAFETY_MODEL_VARIANT = "SAFETY_MODEL_VARIANT"

@@ -5,18 +5,15 @@ from pathlib import Path
 
 from fastapi import UploadFile
 
-logger = logging.getLogger(__name__)
+from app.utils.config import get_max_upload_size_bytes, get_uploads_dir
 
-UPLOADS_DIR = Path("uploads")
+logger = logging.getLogger(__name__)
 
 # Extensões aceitas para áudio
 ACCEPTED_EXTENSIONS = {"mp3", "wav", "ogg", "m4a", "flac"}
 
 # Extensões aceitas para imagem
 ACCEPTED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
-
-MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024  # 100 MB
-
 
 # ---------------------------------------------------------------------------
 # Validação de áudio
@@ -177,15 +174,12 @@ async def document_pipeline(upload: UploadFile | None):
 # ---------------------------------------------------------------------------
 
 async def read_and_validate_size(upload: UploadFile) -> bytes:
-    """
-    Lê os bytes do UploadFile e valida tamanho máximo.
-
-    Raises:
-        ValueError: se o tamanho exceder MAX_FILE_SIZE_BYTES.
-    """
+    """Lê os bytes do UploadFile e aplica o limite do perfil em tempo de uso."""
     file_content: bytes = await upload.read()
-    if len(file_content) > MAX_FILE_SIZE_BYTES:
-        raise ValueError("Arquivo excede 100 MB.")
+    limit_bytes = get_max_upload_size_bytes()
+    if len(file_content) > limit_bytes:
+        limit_mb = limit_bytes // (1024 * 1024)
+        raise ValueError(f"Arquivo excede {limit_mb} MB.")
     return file_content
 
 
@@ -196,8 +190,10 @@ def save_temp_file(file_content: bytes, extension: str) -> Path:
     Raises:
         OSError: se a escrita falhar (disco cheio, permissão negada).
     """
+    uploads_dir = Path(get_uploads_dir())
+    uploads_dir.mkdir(parents=True, exist_ok=True)
     filename = f"{uuid.uuid4()}.{extension}"
-    file_path = UPLOADS_DIR / filename
+    file_path = uploads_dir / filename
     file_path.write_bytes(file_content)
     return file_path
 

@@ -1,0 +1,23 @@
+FROM public.ecr.aws/lambda/python:3.12
+
+# PP-StructureV3 usa o motor OCR do Paddle; Tesseract e os modelos locais não
+# fazem parte deste perfil e não são incluídos na imagem.
+RUN dnf install -y libgomp mesa-libGL \
+    && dnf clean all
+
+COPY requirements ${LAMBDA_TASK_ROOT}/requirements
+RUN python -m pip install --no-cache-dir --upgrade pip \
+    && python -m pip install --no-cache-dir --only-binary=:all: --target ${LAMBDA_TASK_ROOT} \
+        -r ${LAMBDA_TASK_ROOT}/requirements/lambda.txt
+
+COPY app ${LAMBDA_TASK_ROOT}/app
+
+ENV APP_RUNTIME=lambda \
+    UPLOADS_DIR=/tmp/uploads \
+    MAX_UPLOAD_SIZE_MB=5 \
+    TEXT_BACKEND=groq \
+    TEXT_FALLBACK_BACKEND=groq \
+    DOCUMENT_ANALYSIS_DEVICE=cpu \
+    DOCUMENT_ANALYSIS_ENABLE_MKLDNN=false
+
+CMD ["app.lambda_handler.handler"]

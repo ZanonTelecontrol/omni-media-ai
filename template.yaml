@@ -1,0 +1,53 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: API IA - análise estrutural de documentos em AWS Lambda
+
+Parameters:
+  GroqSecretName:
+    Type: String
+    Default: api-ia/prod/groq
+    Description: Nome do segredo no Secrets Manager, com a chave api_key.
+
+Resources:
+  ApiIaHttpApi:
+    Type: AWS::Serverless::HttpApi
+
+  ApiIaFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Architectures:
+        - x86_64
+      MemorySize: 8192
+      Timeout: 900
+      EphemeralStorage:
+        Size: 2048
+      Environment:
+        Variables:
+          APP_RUNTIME: lambda
+          UPLOADS_DIR: /tmp/uploads
+          MAX_UPLOAD_SIZE_MB: 5
+          TEXT_BACKEND: groq
+          TEXT_FALLBACK_BACKEND: groq
+          DOCUMENT_ANALYSIS_DEVICE: cpu
+          DOCUMENT_ANALYSIS_ENABLE_MKLDNN: 'false'
+          GROQ_API_KEY: !Sub '{{resolve:secretsmanager:${GroqSecretName}:SecretString:api_key}}'
+      Events:
+        ProxyApi:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ApiIaHttpApi
+            Path: /{proxy+}
+            Method: ANY
+    Metadata:
+      DockerTag: python312-lambda
+      DockerContext: .
+      Dockerfile: Dockerfile.lambda
+
+Outputs:
+  ApiUrl:
+    Description: URL pública da API HTTP.
+    Value: !Sub 'https://${ApiIaHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+  FunctionName:
+    Description: Nome da função Lambda criada.
+    Value: !Ref ApiIaFunction

@@ -1,0 +1,16 @@
+.git/
+.kiro/
+.venv/
+.pytest_cache/
+.hypothesis/
+__pycache__/
+*.py[cod]
+.env
+.env.*
+models/
+uploads/
+tests/
+docs/
+README.md
+doc.md
+scripts/

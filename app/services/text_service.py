@@ -7,11 +7,16 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
-import torch
 from groq import APIConnectionError, APITimeoutError
 from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
-from transformers import AutoModelForCausalLM, AutoTokenizer
+
+# Torch e Transformers são necessários apenas para o fallback local. Mantê-los
+# preguiçosos evita incluí-los na imagem Lambda, que usa somente Groq.
+torch = None
+AutoModelForCausalLM = None
+AutoTokenizer = None
 
 from app.utils.config import (
     get_groq_model,
@@ -137,8 +142,8 @@ class TextService:
         self._groq_client = None
         self._local_runtime = get_text_local_runtime()
         self._local_lock = threading.Lock()
-        self._model: AutoModelForCausalLM | None = None
-        self._tokenizer: AutoTokenizer | None = None
+        self._model: Any | None = None
+        self._tokenizer: Any | None = None
         self._llama_model = None
 
     def load_model(self) -> None:
@@ -188,6 +193,18 @@ class TextService:
         return torch.get_num_threads(), torch.get_num_interop_threads()
 
     def _load_local(self) -> None:
+        global AutoModelForCausalLM, AutoTokenizer, torch
+
+        if torch is None:
+            import torch as torch_module
+
+            torch = torch_module
+        if AutoModelForCausalLM is None or AutoTokenizer is None:
+            from transformers import AutoModelForCausalLM as model_class, AutoTokenizer as tokenizer_class
+
+            AutoModelForCausalLM = model_class
+            AutoTokenizer = tokenizer_class
+
         threads, interop_threads = self._configure_torch_threads()
         model_name = get_text_local_model()
         if self._local_runtime == "llamacpp":

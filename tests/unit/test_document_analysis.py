@@ -125,7 +125,7 @@ def test_temporary_upload_is_removed(
 ) -> None:
     import app.utils.upload_handler as upload_handler
 
-    monkeypatch.setattr(upload_handler, "UPLOADS_DIR", tmp_path)
+    monkeypatch.setattr(upload_handler, "get_uploads_dir", lambda: str(tmp_path))
 
     def assert_file_exists(path: Path) -> dict:
         assert path.exists()

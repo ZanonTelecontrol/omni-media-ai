@@ -1,0 +1,15 @@
+# Dependências exclusivas do perfil AWS Lambda (PP-StructureV3 + Groq).
+fastapi==0.115.6
+python-multipart==0.0.20
+python-dotenv==1.2.2
+pillow==11.1.0
+numpy==2.2.6
+scipy==1.13.1
+scikit-learn==1.5.2
+sentencepiece==0.2.0
+tiktoken==0.7.0
+paddlepaddle==3.3.1
+paddleocr[doc-parser]==3.7.0
+groq==1.6.0
+tenacity==9.1.4
+mangum==0.19.0

@@ -18,6 +18,10 @@ env/
 uploads/
 models/
 
+# AWS SAM local build e variáveis de simulação
+.aws-sam/
+sam-local-env.json
+
 # Environment variables
 .env
 .env.*

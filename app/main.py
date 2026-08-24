@@ -120,7 +120,7 @@ if "async_jobs" in ENABLED_SERVICE_NAMES:
 
 
 _IMAGE_ROUTE_PATHS = {"/extrairTextoImagem", "/descreverImagem", "/classificarImagem"}
-_DOCUMENT_ROUTE_PATHS = {"/analisarDocumento", "/analisarDocumentoInterpretado"}
+_DOCUMENT_ROUTE_PATHS = {"/analisarDocumento"}
 
 
 @app.exception_handler(RequestValidationError)

@@ -10,7 +10,6 @@ No perfil `APP_RUNTIME=lambda`, a aplicação expõe somente:
 | --- | --- | --- |
 | `GET` | `/health` | Verifica o carregamento dos serviços habilitados. |
 | `POST` | `/analisarDocumento` | Analisa a estrutura do documento com PP-StructureV3 e interpreta o resultado. |
-| `POST` | `/analisarDocumentoInterpretado` | Alias compatível de `/analisarDocumento`. |
 | `POST` | `/interpretarTexto` | Interpreta texto com Groq e retorna JSON. |
 
 A Lambda carrega apenas `DocumentAnalysisService` (PP-StructureV3) e `TextService` com Groq como primário e fallback. Whisper, Qwen local/Vision, CLIP, Tesseract, Torch/Transformers e os modelos GGUF locais **não** são enviados nem inicializados.

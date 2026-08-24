@@ -208,7 +208,7 @@ def test_interpreted_document_uses_structured_pp_context(mock_document_service: 
 
     with TestClient(app) as client:
         response = client.post(
-            "/analisarDocumentoInterpretado",
+            "/analisarDocumento",
             files={"file": ("nota.png", _png_with_text(), "image/png")},
             data={"max_tokens": "4096"},
         )

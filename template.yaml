@@ -1,25 +1,122 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: API IA - análise estrutural de documentos em AWS Lambda
+Description: API IA - análise síncrona e processamento assíncrono de documentos
 
 Parameters:
   GroqSecretName:
     Type: String
     Default: api-ia/prod/groq
-    Description: Nome do segredo no Secrets Manager, com a chave api_key.
+    Description: Nome do segredo Groq com a chave api_key.
+  WebhookSigningSecretName:
+    Type: String
+    Default: api-ia/prod/webhook-signing
+    Description: Nome do segredo de webhook com a chave signing_key.
+  AsyncDocumentMaxUploadSizeMb:
+    Type: Number
+    Default: 25
+    MinValue: 1
+    MaxValue: 1024
+  AsyncDocumentJobTtlDays:
+    Type: Number
+    Default: 7
+    MinValue: 1
+    MaxValue: 90
+  WorkerReservedConcurrency:
+    Type: Number
+    Default: 5
+    MinValue: 2
+    MaxValue: 50
 
 Resources:
   ApiIaHttpApi:
     Type: AWS::Serverless::HttpApi
 
+  DocumentStorageBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpirarEntradas
+            Status: Enabled
+            Prefix: inputs/
+            ExpirationInDays: 1
+          - Id: ExpirarResultados
+            Status: Enabled
+            Prefix: results/
+            ExpirationInDays: 7
+
+  DocumentJobsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: job_id
+          AttributeType: S
+      KeySchema:
+        - AttributeName: job_id
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+
+  DocumentDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  DocumentQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 960
+      MessageRetentionPeriod: 345600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt DocumentDeadLetterQueue.Arn
+        maxReceiveCount: 3
+
+  WebhookDeadLetterQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  WebhookQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      VisibilityTimeout: 30
+      MessageRetentionPeriod: 345600
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt WebhookDeadLetterQueue.Arn
+        maxReceiveCount: 5
+
   ApiIaFunction:
     Type: AWS::Serverless::Function
     Properties:
       PackageType: Image
-      Architectures:
-        - x86_64
+      Architectures: [x86_64]
       MemorySize: 8192
       Timeout: 900
+      ReservedConcurrentExecutions: 2
       EphemeralStorage:
         Size: 2048
       Environment:
@@ -44,10 +141,180 @@ Resources:
       DockerContext: .
       Dockerfile: Dockerfile.lambda
 
+  AsyncDocumentApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Architectures: [x86_64]
+      MemorySize: 512
+      Timeout: 30
+      ReservedConcurrentExecutions: 10
+      ImageConfig:
+        Command: [app.lambda_handler.handler]
+      Environment:
+        Variables: &AsyncJobEnvironment
+          APP_RUNTIME: lambda_api
+          ASYNC_DOCUMENT_BUCKET: !Ref DocumentStorageBucket
+          ASYNC_DOCUMENT_JOB_TABLE: !Ref DocumentJobsTable
+          ASYNC_DOCUMENT_QUEUE_URL: !Ref DocumentQueue
+          ASYNC_DOCUMENT_WEBHOOK_QUEUE_URL: !Ref WebhookQueue
+          ASYNC_DOCUMENT_MAX_UPLOAD_SIZE_MB: !Ref AsyncDocumentMaxUploadSizeMb
+          ASYNC_DOCUMENT_JOB_TTL_DAYS: !Ref AsyncDocumentJobTtlDays
+          ASYNC_DOCUMENT_URL_EXPIRATION_SECONDS: 900
+          ASYNC_DOCUMENT_UPLOAD_PREFIX: inputs
+          ASYNC_DOCUMENT_RESULT_PREFIX: results
+          WEBHOOK_SIGNING_SECRET: !Sub '{{resolve:secretsmanager:${WebhookSigningSecretName}:SecretString:signing_key}}'
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub '${DocumentStorageBucket.Arn}/inputs/*'
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource:
+                - !Sub '${DocumentStorageBucket.Arn}/inputs/*'
+                - !Sub '${DocumentStorageBucket.Arn}/results/*'
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem]
+              Resource: !GetAtt DocumentJobsTable.Arn
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt DocumentQueue.Arn
+      Events:
+        CreateUpload:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ApiIaHttpApi
+            Path: /documentos/uploads
+            Method: POST
+        CreateJob:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ApiIaHttpApi
+            Path: /documentos/jobs
+            Method: POST
+        GetJob:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ApiIaHttpApi
+            Path: '/documentos/jobs/{job_id}'
+            Method: GET
+    Metadata:
+      DockerTag: python312-lambda
+      DockerContext: .
+      Dockerfile: Dockerfile.lambda
+
+  AsyncDocumentWorkerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Architectures: [x86_64]
+      MemorySize: 8192
+      Timeout: 900
+      ReservedConcurrentExecutions: !Ref WorkerReservedConcurrency
+      EphemeralStorage:
+        Size: 2048
+      ImageConfig:
+        Command: [app.sqs_handler.handler]
+      Environment:
+        Variables:
+          APP_RUNTIME: lambda_worker
+          UPLOADS_DIR: /tmp/uploads
+          TEXT_BACKEND: groq
+          TEXT_FALLBACK_BACKEND: groq
+          DOCUMENT_ANALYSIS_DEVICE: cpu
+          DOCUMENT_ANALYSIS_ENABLE_MKLDNN: 'false'
+          GROQ_API_KEY: !Sub '{{resolve:secretsmanager:${GroqSecretName}:SecretString:api_key}}'
+          ASYNC_DOCUMENT_BUCKET: !Ref DocumentStorageBucket
+          ASYNC_DOCUMENT_JOB_TABLE: !Ref DocumentJobsTable
+          ASYNC_DOCUMENT_QUEUE_URL: !Ref DocumentQueue
+          ASYNC_DOCUMENT_WEBHOOK_QUEUE_URL: !Ref WebhookQueue
+          ASYNC_DOCUMENT_MAX_UPLOAD_SIZE_MB: !Ref AsyncDocumentMaxUploadSizeMb
+          ASYNC_DOCUMENT_JOB_TTL_DAYS: !Ref AsyncDocumentJobTtlDays
+          ASYNC_DOCUMENT_URL_EXPIRATION_SECONDS: 900
+          ASYNC_DOCUMENT_LEASE_SECONDS: 870
+          ASYNC_DOCUMENT_UPLOAD_PREFIX: inputs
+          ASYNC_DOCUMENT_RESULT_PREFIX: results
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub '${DocumentStorageBucket.Arn}/inputs/*'
+            - Effect: Allow
+              Action: s3:PutObject
+              Resource: !Sub '${DocumentStorageBucket.Arn}/results/*'
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt DocumentJobsTable.Arn
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt WebhookQueue.Arn
+      Events:
+        DocumentQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt DocumentQueue.Arn
+            BatchSize: 1
+            FunctionResponseTypes: [ReportBatchItemFailures]
+            ScalingConfig:
+              MaximumConcurrency: !Ref WorkerReservedConcurrency
+    Metadata:
+      DockerTag: python312-lambda
+      DockerContext: .
+      Dockerfile: Dockerfile.lambda
+
+  AsyncDocumentWebhookFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      PackageType: Image
+      Architectures: [x86_64]
+      MemorySize: 512
+      Timeout: 15
+      ReservedConcurrentExecutions: 5
+      ImageConfig:
+        Command: [app.sqs_handler.webhook_handler]
+      Environment:
+        Variables:
+          APP_RUNTIME: lambda_api
+          ASYNC_DOCUMENT_BUCKET: !Ref DocumentStorageBucket
+          ASYNC_DOCUMENT_JOB_TABLE: !Ref DocumentJobsTable
+          ASYNC_DOCUMENT_QUEUE_URL: !Ref DocumentQueue
+          ASYNC_DOCUMENT_WEBHOOK_QUEUE_URL: !Ref WebhookQueue
+          ASYNC_DOCUMENT_URL_EXPIRATION_SECONDS: 900
+          WEBHOOK_SIGNING_SECRET: !Sub '{{resolve:secretsmanager:${WebhookSigningSecretName}:SecretString:signing_key}}'
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:UpdateItem]
+              Resource: !GetAtt DocumentJobsTable.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource: !Sub '${DocumentStorageBucket.Arn}/results/*'
+      Events:
+        WebhookQueueEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt WebhookQueue.Arn
+            BatchSize: 1
+            FunctionResponseTypes: [ReportBatchItemFailures]
+    Metadata:
+      DockerTag: python312-lambda
+      DockerContext: .
+      Dockerfile: Dockerfile.lambda
+
 Outputs:
   ApiUrl:
     Description: URL pública da API HTTP.
     Value: !Sub 'https://${ApiIaHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
   FunctionName:
-    Description: Nome da função Lambda criada.
+    Description: Nome da função síncrona compatível.
     Value: !Ref ApiIaFunction
+  DocumentStorageBucketName:
+    Description: Bucket privado de uploads e resultados assíncronos.
+    Value: !Ref DocumentStorageBucket
+  DocumentQueueUrl:
+    Description: Fila principal de documentos.
+    Value: !Ref DocumentQueue
+  DocumentDeadLetterQueueUrl:
+    Description: Fila de mensagens de documento que excederam as retentativas.
+    Value: !Ref DocumentDeadLetterQueue

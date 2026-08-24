@@ -61,6 +61,11 @@ if "text" in ENABLED_SERVICE_NAMES:
     from app.services.text_service import TextService
 
     _SERVICE_DEFINITIONS.append(("text", "text_service", "TextService", "TextService"))
+if "async_jobs" in ENABLED_SERVICE_NAMES:
+    from app.routes.async_document_jobs import router as async_document_jobs_router
+    from app.services.document_job_service import DocumentJobService
+
+    _SERVICE_DEFINITIONS.append(("async_jobs", "document_job_service", "DocumentJobService", "DocumentJobService"))
 
 
 @asynccontextmanager
@@ -110,6 +115,8 @@ if "safety" in ENABLED_SERVICE_NAMES:
     app.include_router(safety_router, tags=["Imagem"])
 if "text" in ENABLED_SERVICE_NAMES:
     app.include_router(text_interpretation_router, tags=["Texto"])
+if "async_jobs" in ENABLED_SERVICE_NAMES:
+    app.include_router(async_document_jobs_router)
 
 
 _IMAGE_ROUTE_PATHS = {"/extrairTextoImagem", "/descreverImagem", "/classificarImagem"}

@@ -3,22 +3,22 @@
 ## Objetivo
 Este documento descreve as evoluções necessárias para que a API de análise documental opere com previsibilidade sob crescimento de tráfego. Ele cobre concorrência, filas, proteção de entrada, cache de modelos e observabilidade.
 
-> **Estado atual:** a imagem Lambda foi validada localmente com PP-StructureV3 e TextService/Groq. Ela atende requisições síncronas, mas ainda não possui controles de escala, fila ou métricas operacionais suficientes para assumir picos de processamento.
+> **Estado atual do código:** o template e a aplicação já declaram o fluxo assíncrono S3 → SQS/DLQ → worker → S3/DynamoDB → status/webhook. Nenhum recurso foi publicado na AWS durante esta implementação; capacidade, p95 e custos ainda precisam de homologação com dados anonimizados antes de assumir qualquer meta de escala.
 
 ## Escopo
-O plano contempla os endpoints `POST /analisarDocumento`, `POST /analisarDocumentoInterpretado`, `POST /interpretarTexto` e `GET /health`.
+O plano contempla as rotas síncronas `POST /analisarDocumento`, `POST /analisarDocumentoInterpretado`, `POST /interpretarTexto`, `GET /health` e o fluxo assíncrono `POST /documentos/uploads`, `POST /documentos/jobs` e `GET /documentos/jobs/{job_id}`.
 
 Ficam fora deste plano: modelos Qwen locais, Whisper, CLIP e Tesseract. Eles não pertencem ao perfil Lambda.
 
 ## Riscos atuais
-| Lacuna | Impacto sem mitigação |
+| Lacuna | Impacto sem homologação e operação |
 | --- | --- |
-| Concorrência sem limite dedicado | Picos podem consumir a concorrência regional da conta e afetar outras Lambdas. |
-| Sem concorrência provisionada | Cold starts aumentam a latência de documentos críticos. |
-| Sem fila/DLQ | Falhas transitórias e picos dependem de retentativas do cliente; não há recuperação auditável. |
-| Sem limite por cliente | Um consumidor pode esgotar capacidade ou gerar custo excessivo. |
-| Pesos baixados no cold start | O primeiro processamento pode ser lento ou falhar sem saída HTTPS. |
-| Sem métricas p95 | Não há base real para estimar capacidade, custo ou SLO. |
+| Concorrência configurada sem benchmark | Os valores iniciais podem exceder capacidade/cota Groq ou ser insuficientes para o SLO. |
+| Sem concorrência provisionada | Cold starts continuam afetando documentos críticos. |
+| SQS/DLQ ainda não implantadas | A implementação não oferece resiliência até o `sam deploy` de homologação/produção. |
+| Sem autenticação/rate limit por cliente | Um consumidor pode esgotar capacidade ou gerar custo excessivo. |
+| Pesos podem baixar no cold start | O primeiro processamento pode ser lento ou falhar sem saída HTTPS. |
+| Sem métricas p95 observadas | Não há base real para estimar capacidade, custo ou SLO. |
 
 ## Meta de capacidade
 Não existe um número seguro de requisições sem medir duração e tamanho dos documentos. A capacidade deve ser calculada por:

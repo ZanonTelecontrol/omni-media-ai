@@ -28,7 +28,7 @@ DEFAULT_OCR_LANGUAGE = "por"
 DEFAULT_DOCUMENT_ANALYSIS_ENGINE = "pp-structure-v3"
 DEFAULT_DOCUMENT_ANALYSIS_DEVICE = "cpu"
 DEFAULT_DOCUMENT_ANALYSIS_ENABLE_MKLDNN = False
-VALID_APP_RUNTIMES = frozenset({"local", "lambda"})
+VALID_APP_RUNTIMES = frozenset({"local", "lambda", "lambda_api", "lambda_worker"})
 LOCAL_ENABLED_SERVICES = (
     "transcription",
     "safety",
@@ -39,6 +39,8 @@ LOCAL_ENABLED_SERVICES = (
     "text",
 )
 LAMBDA_ENABLED_SERVICES = ("document_analysis", "text")
+LAMBDA_API_ENABLED_SERVICES = ("async_jobs",)
+LAMBDA_WORKER_ENABLED_SERVICES = ("document_analysis", "text")
 
 
 def get_app_runtime() -> str:
@@ -52,20 +54,23 @@ def get_app_runtime() -> str:
 
 def get_enabled_service_names() -> tuple[str, ...]:
     """Seleciona os serviços carregados no startup para o perfil ativo."""
-    if get_app_runtime() == "lambda":
-        return LAMBDA_ENABLED_SERVICES
+    runtime = get_app_runtime()
+    if runtime == "lambda_api":
+        return LAMBDA_API_ENABLED_SERVICES
+    if runtime in {"lambda", "lambda_worker"}:
+        return LAMBDA_WORKER_ENABLED_SERVICES
     return LOCAL_ENABLED_SERVICES
 
 
 def get_uploads_dir() -> str:
     """Retorna diretório gravável para uploads temporários."""
-    default = "/tmp/uploads" if get_app_runtime() == "lambda" else "uploads"
+    default = "/tmp/uploads" if get_app_runtime() in {"lambda", "lambda_worker"} else "uploads"
     return os.getenv("UPLOADS_DIR", default).strip() or default
 
 
 def get_max_upload_size_bytes() -> int:
-    """Retorna o limite de upload, adequado ao tipo de execução."""
-    default_mb = 5 if get_app_runtime() == "lambda" else 100
+    """Retorna o limite do upload síncrono, adequado ao tipo de execução."""
+    default_mb = 5 if get_app_runtime() in {"lambda", "lambda_worker"} else 100
     raw = os.getenv("MAX_UPLOAD_SIZE_MB")
     if raw is None:
         return default_mb * 1024 * 1024
@@ -243,6 +248,82 @@ def _default(name: str, default_value, reason: str):
 
 
 # ---------------------------------------------------------------------------
+# Jobs assíncronos de documentos (S3 + SQS + DynamoDB)
+# ---------------------------------------------------------------------------
+
+def _get_required_env(name: str) -> str:
+    value = os.getenv(name, "").strip()
+    if not value:
+        raise RuntimeError(f"{name} deve ser configurada no ambiente assíncrono.")
+    return value
+
+
+def get_aws_region() -> str | None:
+    """Permite ao SDK usar a região do runtime quando AWS_REGION não estiver definida."""
+    return os.getenv("AWS_REGION", "").strip() or None
+
+
+def get_async_document_bucket() -> str:
+    return _get_required_env("ASYNC_DOCUMENT_BUCKET")
+
+
+def get_async_document_job_table() -> str:
+    return _get_required_env("ASYNC_DOCUMENT_JOB_TABLE")
+
+
+def get_async_document_queue_url() -> str:
+    return _get_required_env("ASYNC_DOCUMENT_QUEUE_URL")
+
+
+def get_async_document_webhook_queue_url() -> str:
+    return _get_required_env("ASYNC_DOCUMENT_WEBHOOK_QUEUE_URL")
+
+
+def get_async_document_upload_prefix() -> str:
+    return os.getenv("ASYNC_DOCUMENT_UPLOAD_PREFIX", "inputs").strip().strip("/") or "inputs"
+
+
+def get_async_document_result_prefix() -> str:
+    return os.getenv("ASYNC_DOCUMENT_RESULT_PREFIX", "results").strip().strip("/") or "results"
+
+
+def get_async_max_upload_size_bytes() -> int:
+    value = _get_positive_int_env("ASYNC_DOCUMENT_MAX_UPLOAD_SIZE_MB", 25)
+    if value > 1024:
+        logger.warning("ASYNC_DOCUMENT_MAX_UPLOAD_SIZE_MB excede 1024 MB; usando padrão 25 MB")
+        value = 25
+    return value * 1024 * 1024
+
+
+def get_async_document_url_expiration_seconds() -> int:
+    value = _get_positive_int_env("ASYNC_DOCUMENT_URL_EXPIRATION_SECONDS", 900)
+    if not 60 <= value <= 3600:
+        logger.warning("ASYNC_DOCUMENT_URL_EXPIRATION_SECONDS fora do intervalo [60, 3600]; usando 900")
+        return 900
+    return value
+
+
+def get_async_job_ttl_seconds() -> int:
+    days = _get_positive_int_env("ASYNC_DOCUMENT_JOB_TTL_DAYS", 7)
+    if days > 90:
+        logger.warning("ASYNC_DOCUMENT_JOB_TTL_DAYS excede 90; usando 7")
+        days = 7
+    return days * 24 * 60 * 60
+
+
+def get_async_document_lease_seconds() -> int:
+    value = _get_positive_int_env("ASYNC_DOCUMENT_LEASE_SECONDS", 870)
+    if not 60 <= value <= 900:
+        logger.warning("ASYNC_DOCUMENT_LEASE_SECONDS fora do intervalo [60, 900]; usando 870")
+        return 870
+    return value
+
+
+def get_async_document_webhook_signing_secret() -> str:
+    return os.getenv("WEBHOOK_SIGNING_SECRET", "").strip()
+
+
+# ---------------------------------------------------------------------------
 # VisionService
 # ---------------------------------------------------------------------------
 
@@ -364,7 +445,6 @@ def get_text_local_repeat_penalty(override: float | None = None) -> float:
     if not 1.0 <= value <= 2.0:
         logger.warning("TEXT_LOCAL_REPEAT_PENALTY fora do intervalo [1.0, 2.0] (%r), usando padrão 1.15", raw)
         return 1.15
-    return value
     return value
 
 

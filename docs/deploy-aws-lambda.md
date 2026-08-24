@@ -19,6 +19,8 @@ A Lambda carrega apenas `DocumentAnalysisService` (PP-StructureV3) e `TextServic
 
 ## 2. Arquitetura e limites
 
+Para concorrência, filas SQS/DLQ, rate limit, cache de pesos, métricas p95 e teste de carga, consulte o [plano de escalabilidade](plano-escalabilidade-lambda.md).
+
 - **Runtime:** imagem `public.ecr.aws/lambda/python:3.12` (Amazon Linux 2023).
 - **Arquitetura:** `x86_64`.
 - **Memória:** 8 GB.

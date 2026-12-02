@@ -386,6 +386,6 @@ A carga deve aumentar gradualmente e ser interrompida se houver crescimento de e
 - [Concorrência AWS Lambda](https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html)
 - [Quotas AWS Lambda](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)
 - [Quotas do API Gateway](https://docs.aws.amazon.com/apigateway/latest/developerguide/limits.html)
-- [Configuração e deploy atual](deploy-aws-lambda.md)
+- [Configuração e deploy atual](../operacao/deploy-aws-lambda.md)
 
 As capacidades e limites AWS acima foram resumidos e reescritos a partir da documentação oficial para conformidade com licenciamento.

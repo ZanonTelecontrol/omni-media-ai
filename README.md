@@ -1,8 +1,9 @@
-# API IA
+# omni-transcription-api
 
-API REST para análise de imagens, transcrição de áudio e interpretação de texto usando modelos de IA.
+API REST de transcrição de áudio (PT-BR) e serviços legados de mídia. **Nome anterior:** `omni-media-ai` (ex-`api-ia`). Direção atual: especializar em áudio; análise de imagem via outros endpoints Telecontrol.
 
-> Documentação técnica completa em [documentacao-tecnica.md](docs/api/documentacao-tecnica.md) · Documentação interativa em `http://localhost:8000/docs`
+> Documentação técnica em [documentacao-tecnica.md](docs/api/documentacao-tecnica.md) · Swagger local: `http://localhost:8000/docs`  
+> Repositório: https://github.com/ZanonTelecontrol/omni-transcription-api
 
 ---
 
@@ -35,8 +36,8 @@ sudo apt install tesseract-ocr tesseract-ocr-por
 
 **1. Clone e entre no projeto**
 ```bash
-git clone <url-do-repositorio>
-cd api-ia
+git clone https://github.com/ZanonTelecontrol/omni-transcription-api.git
+cd omni-transcription-api
 ```
 
 **2. Crie o ambiente virtual**

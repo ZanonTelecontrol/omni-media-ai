@@ -1,4 +1,4 @@
-# Plano de escalabilidade — API IA na AWS Lambda
+# Plano de escalabilidade — omni-transcription-api (legado SAM documentos) na AWS Lambda
 
 ## Objetivo
 Este documento registra o cenário de demanda conhecido e as evoluções necessárias para que a API opere com previsibilidade sob crescimento de tráfego. Ele cobre concorrência, filas, proteção de entrada, cache de modelos, observabilidade e separação futura dos workers de imagem e áudio.

@@ -2,19 +2,20 @@
 inclusion: auto
 ---
 
-# Contexto do Projeto — omni-media-ai (API IA)
+# Contexto do Projeto — omni-transcription-api
 
 ## Identificacao
 
 | Campo | Valor |
 |-------|-------|
-| Nome | omni-media-ai (API IA) |
-| Repositorio | https://github.com/ZanonTelecontrol/omni-media-ai |
+| Nome | omni-transcription-api |
+| Nome anterior | omni-media-ai (ex-api-ia) — renomeado 2026-12-02 |
+| Repositorio | https://github.com/ZanonTelecontrol/omni-transcription-api |
 | Stack backend | Python 3.10+ + FastAPI (uvicorn), app em `app/` |
-| Stack frontend | Nao ha (API REST) |
-| Banco de dados | Nao ha banco relacional; DynamoDB e S3 apenas no deploy AWS |
-| Cache/Filas | SQS (deploy AWS) |
-| Deploy | AWS SAM (`template.yaml`) + imagem Lambda (`Dockerfile.lambda`) |
+| Stack frontend | Não há (API REST) |
+| Banco de dados | Não há banco relacional; DynamoDB e S3 apenas no deploy AWS (legado documentos) |
+| Cache/Filas | SQS (deploy AWS legado) |
+| Deploy | A definir — especialização em transcrição de áudio PT-BR; teste previsto em nodeapps |
 
 ## Como Executar Localmente
 
@@ -30,10 +31,10 @@ Dependencias de desenvolvimento e testes: `pip install -r requirements/developme
 GPU: `requirements/gpu.txt`. Lambda: `requirements/lambda.txt`.
 
 ### Frontend
-Nao aplicavel.
+Não aplicável.
 
 ### Banco de dados
-Nao aplicavel. Requer Tesseract OCR local (`tesseract-ocr` e `tesseract-ocr-por`) para `/extrairTextoImagem`.
+Não aplicável.
 
 ## URLs e Portas
 
@@ -41,13 +42,14 @@ Nao aplicavel. Requer Tesseract OCR local (`tesseract-ocr` e `tesseract-ocr-por`
 |----------|-----|
 | Backend local | http://localhost:8000 |
 | Swagger local | http://localhost:8000/docs |
-| Backend producao | Definido pelo API Gateway no deploy AWS (ver `template.yaml`). Apenas referencia |
+| Backend producao | Ainda não publicado |
 
 ## Variaveis de Ambiente Importantes
 
 | Variavel | Descricao | Exemplo local |
 |----------|-----------|---------------|
-| GROQ_API_KEY | Chave do Groq para `/interpretarTexto` | valor pessoal, nunca versionar |
+| WHISPER_MODEL | Modelo faster-whisper (`tiny`/`base`/`small`/…) | `small` |
+| GROQ_API_KEY | Usado pelo backend de texto (legado multimodal) | valor pessoal, nunca versionar |
 
 Variaveis ficam no `.env` na raiz (gitignored). Nunca commitar valores.
 
@@ -55,46 +57,42 @@ Variaveis ficam no `.env` na raiz (gitignored). Nunca commitar valores.
 
 | Campo | Valor |
 |-------|-------|
-| Host | Nao registrado neste arquivo |
-| Acesso | Deploy AWS via SAM |
-| Processo | AWS Lambda (imagem Docker) + API Gateway HTTP |
-| Restart | Via novo deploy SAM |
-| Logs | CloudWatch Logs |
+| Host | Não publicado (TBD; teste previsto em nodeapps) |
+| Acesso | — |
+| Processo | — |
+| Restart | — |
+| Logs | — |
 
 **IMPORTANTE:** O agente NUNCA executa comandos no servidor. Apenas sugere.
 
 ## Estrutura de Pastas (resumo)
 
 ```
-app/            codigo da API (FastAPI, servicos de IA)
+app/            codigo da API (FastAPI; transcrição + serviços legados de mídia)
 tests/          unit/, integration/, property/
-requirements/   dependencias por perfil (base, production, development, gpu, lambda, llama-cpp)
+requirements/   dependencias por perfil
 scripts/        benchmarks locais
-docs/           documentacao do projeto (api/, arquitetura/, operacao/)
-template.yaml   infraestrutura AWS SAM
-Dockerfile.lambda  imagem da Lambda
+docs/           documentacao do projeto
+template.yaml   infraestrutura AWS SAM (legado documentos)
 ```
 
 ## Particularidades
 
-- Rotas de imagem passam pelo gate de seguranca NSFW/NSFL antes do processamento. O campo de formulario `usar_safety=false` desliga o gate apenas em testes.
-- Modelos (Hugging Face) sao baixados no primeiro uso. Requer ~16 GB de RAM para rodar tudo local.
-- A imagem Lambda usa Paddle (PP-StructureV3) e nao inclui Tesseract.
-- Documentacao tecnica completa em `docs/api/documentacao-tecnica.md`.
+- Direcao de produto (2026-12-02): especializar em **transcrição de áudio PT-BR**; imagem via outros endpoints Telecontrol.
+- Cadastro Cérebro no `apia` e apenas vínculo — **não** hospedagem.
+- Modelos Hugging Face baixados no primeiro uso quando servicos locais estao habilitados.
 
 ## Integracoes Externas
 
 | Servico | Uso | Docs |
 |---------|-----|------|
-| Groq | Interpretacao de texto (`TEXT_BACKEND=groq`) | `docs/api/documentacao-tecnica.md` (secao Configuracao) |
-| Hugging Face | Download de modelos de visao, CLIP e Whisper | `docs/api/documentacao-tecnica.md` (secao Modelos de IA) |
-| AWS (Lambda, S3, DynamoDB, SQS, API Gateway) | Deploy | `template.yaml` |
+| faster-whisper | Transcrição local | `docs/api/documentacao-tecnica.md` |
+| Groq | Interpretação de texto (legado) | documentacao tecnica |
+| AWS | Deploy Lambda documentos (legado) | `template.yaml` |
 
 ## Comandos Uteis
 
 | Acao | Comando |
 |------|---------|
 | Rodar testes | `pytest` (ou `pytest tests/unit/`) |
-| Rodar lint | Nao configurado no repositorio |
-| Build producao | Nao documentado; ver `Dockerfile.lambda` e `README.lambda.md` |
-| Benchmark | `python scripts/benchmark_text_local.py` |
+| Servidor local | `.venv/bin/python -m uvicorn app.main:app --port 8000` |

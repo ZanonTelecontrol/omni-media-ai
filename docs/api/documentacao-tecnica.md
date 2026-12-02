@@ -1,4 +1,4 @@
-# Documentação Técnica — API IA
+# Documentação Técnica — omni-transcription-api
 
 ## Arquitetura
 

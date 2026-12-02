@@ -25,6 +25,7 @@ sam-local-env.json
 # Environment variables
 .env
 .env.*
+!.env.example
 
 # Testing / coverage
 .hypothesis/

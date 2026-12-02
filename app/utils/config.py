@@ -28,7 +28,7 @@ DEFAULT_OCR_LANGUAGE = "por"
 DEFAULT_DOCUMENT_ANALYSIS_ENGINE = "pp-structure-v3"
 DEFAULT_DOCUMENT_ANALYSIS_DEVICE = "cpu"
 DEFAULT_DOCUMENT_ANALYSIS_ENABLE_MKLDNN = False
-VALID_APP_RUNTIMES = frozenset({"local", "lambda", "lambda_api", "lambda_worker"})
+VALID_APP_RUNTIMES = frozenset({"local", "local_audio", "lambda", "lambda_api", "lambda_worker"})
 LOCAL_ENABLED_SERVICES = (
     "transcription",
     "safety",
@@ -38,9 +38,22 @@ LOCAL_ENABLED_SERVICES = (
     "classification",
     "text",
 )
+LOCAL_AUDIO_ENABLED_SERVICES = ("transcription",)
 LAMBDA_ENABLED_SERVICES = ("document_analysis", "text")
 LAMBDA_API_ENABLED_SERVICES = ("async_jobs",)
 LAMBDA_WORKER_ENABLED_SERVICES = ("document_analysis", "text")
+# Nomes aceitos em ENABLED_SERVICES, na ordem estável usada para o resultado.
+VALID_SERVICE_NAMES = (
+    "transcription",
+    "safety",
+    "ocr",
+    "document_analysis",
+    "vision",
+    "classification",
+    "text",
+    "async_jobs",
+)
+ENV_ENABLED_SERVICES = "ENABLED_SERVICES"
 
 
 def get_app_runtime() -> str:
@@ -59,7 +72,30 @@ def get_enabled_service_names() -> tuple[str, ...]:
         return LAMBDA_API_ENABLED_SERVICES
     if runtime in {"lambda", "lambda_worker"}:
         return LAMBDA_WORKER_ENABLED_SERVICES
+
+    # Override por ENABLED_SERVICES vale só para perfis locais; os perfis Lambda
+    # o ignoram para evitar configuração acidental em produção.
+    override = _parse_enabled_services_env()
+    if override:
+        return override
+    if runtime == "local_audio":
+        return LOCAL_AUDIO_ENABLED_SERVICES
     return LOCAL_ENABLED_SERVICES
+
+
+def _parse_enabled_services_env() -> tuple[str, ...]:
+    """Lê `ENABLED_SERVICES` (lista separada por vírgula); vazio se ausente ou sem nomes válidos."""
+    raw = os.getenv(ENV_ENABLED_SERVICES, "").strip()
+    if not raw:
+        return ()
+    requested = {name.strip().lower() for name in raw.split(",") if name.strip()}
+    unknown = sorted(requested - set(VALID_SERVICE_NAMES))
+    if unknown:
+        logger.warning("%s contém serviços desconhecidos, ignorando: %s", ENV_ENABLED_SERVICES, ", ".join(unknown))
+    valid = tuple(name for name in VALID_SERVICE_NAMES if name in requested)
+    if not valid:
+        logger.warning("%s sem nomes válidos (%r), usando o padrão do perfil", ENV_ENABLED_SERVICES, raw)
+    return valid
 
 
 def get_uploads_dir() -> str:

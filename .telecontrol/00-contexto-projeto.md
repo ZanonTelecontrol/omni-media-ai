@@ -49,6 +49,8 @@ Não aplicável.
 | Variavel | Descricao | Exemplo local |
 |----------|-----------|---------------|
 | WHISPER_MODEL | Modelo faster-whisper (`tiny`/`base`/`small`/…) | `small` |
+| APP_RUNTIME | Perfil: `local` (todos os serviços), `local_audio` (só transcrição/Whisper), `lambda`, `lambda_api`, `lambda_worker` | `local_audio` |
+| ENABLED_SERVICES | Opcional, lista separada por vírgula; só vale em `local`/`local_audio` (Lambda ignora). Válidos: transcription, safety, ocr, document_analysis, vision, classification, text, async_jobs. Desconhecidos são ignorados com aviso | `transcription` |
 | GROQ_API_KEY | Usado pelo backend de texto (legado multimodal) | valor pessoal, nunca versionar |
 
 Variaveis ficam no `.env` na raiz (gitignored). Nunca commitar valores.

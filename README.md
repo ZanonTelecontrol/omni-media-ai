@@ -71,6 +71,17 @@ Aguarde o startup carregar os modelos. Quando aparecer `Application startup comp
 
 **Swagger UI:** `http://localhost:8000/docs`
 
+### Só transcrição de áudio (PT-BR)
+
+Para carregar apenas o Whisper (sem visão, OCR, CLIP, safety e texto), use o perfil `local_audio`:
+
+```bash
+APP_RUNTIME=local_audio WHISPER_MODEL=small \
+  .venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+Alternativa: `APP_RUNTIME=local ENABLED_SERVICES=transcription` (lista separada por vírgula; nomes desconhecidos são ignorados com aviso). `ENABLED_SERVICES` só vale para `local` e `local_audio`. Veja `.env.example`.
+
 ---
 
 ## Exemplos rápidos

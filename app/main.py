@@ -92,8 +92,8 @@ def _ensure_uploads_dir() -> None:
 
 
 app = FastAPI(
-    title="API IA",
-    description="API de análise e interpretação de documentos. O perfil Lambda expõe apenas as rotas compatíveis com sua execução.",
+    title="omni-transcription-api",
+    description="API de transcrição de áudio (PT-BR). Perfis legados de mídia/documentos podem coexistir conforme serviços habilitados no startup.",
     version="1.0.0",
     lifespan=lifespan,
     docs_url="/docs",

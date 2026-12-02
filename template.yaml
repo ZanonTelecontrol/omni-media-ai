@@ -1,15 +1,15 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: API IA - análise síncrona e processamento assíncrono de documentos
+Description: omni-transcription-api - stack SAM legado (documentos); produto alvo = transcrição de áudio
 
 Parameters:
   GroqSecretName:
     Type: String
-    Default: api-ia/prod/groq
+    Default: omni-transcription-api/prod/groq
     Description: Nome do segredo Groq com a chave api_key.
   WebhookSigningSecretName:
     Type: String
-    Default: api-ia/prod/webhook-signing
+    Default: omni-transcription-api/prod/webhook-signing
     Description: Nome do segredo de webhook com a chave signing_key.
   AsyncDocumentMaxUploadSizeMb:
     Type: Number
@@ -28,7 +28,7 @@ Parameters:
     MaxValue: 50
 
 Resources:
-  ApiIaHttpApi:
+  OmniTranscriptionHttpApi:
     Type: AWS::Serverless::HttpApi
 
   DocumentStorageBucket:
@@ -109,7 +109,7 @@ Resources:
         deadLetterTargetArn: !GetAtt WebhookDeadLetterQueue.Arn
         maxReceiveCount: 5
 
-  ApiIaFunction:
+  OmniTranscriptionFunction:
     Type: AWS::Serverless::Function
     Properties:
       PackageType: Image
@@ -133,7 +133,7 @@ Resources:
         ProxyApi:
           Type: HttpApi
           Properties:
-            ApiId: !Ref ApiIaHttpApi
+            ApiId: !Ref OmniTranscriptionHttpApi
             Path: /{proxy+}
             Method: ANY
     Metadata:
@@ -184,19 +184,19 @@ Resources:
         CreateUpload:
           Type: HttpApi
           Properties:
-            ApiId: !Ref ApiIaHttpApi
+            ApiId: !Ref OmniTranscriptionHttpApi
             Path: /documentos/uploads
             Method: POST
         CreateJob:
           Type: HttpApi
           Properties:
-            ApiId: !Ref ApiIaHttpApi
+            ApiId: !Ref OmniTranscriptionHttpApi
             Path: /documentos/jobs
             Method: POST
         GetJob:
           Type: HttpApi
           Properties:
-            ApiId: !Ref ApiIaHttpApi
+            ApiId: !Ref OmniTranscriptionHttpApi
             Path: '/documentos/jobs/{job_id}'
             Method: GET
     Metadata:
@@ -305,10 +305,10 @@ Resources:
 Outputs:
   ApiUrl:
     Description: URL pública da API HTTP.
-    Value: !Sub 'https://${ApiIaHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
+    Value: !Sub 'https://${OmniTranscriptionHttpApi}.execute-api.${AWS::Region}.amazonaws.com'
   FunctionName:
     Description: Nome da função síncrona compatível.
-    Value: !Ref ApiIaFunction
+    Value: !Ref OmniTranscriptionFunction
   DocumentStorageBucketName:
     Description: Bucket privado de uploads e resultados assíncronos.
     Value: !Ref DocumentStorageBucket

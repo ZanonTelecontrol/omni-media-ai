@@ -1,6 +1,6 @@
 # Processamento assíncrono de documentos
 
-Fluxo assíncrono de documentos da API IA na AWS Lambda (SQS, worker e DynamoDB). Complementa o [runbook de deploy](../operacao/deploy-aws-lambda.md).
+Fluxo assíncrono de documentos da omni-transcription-api (legado SAM documentos) na AWS Lambda (SQS, worker e DynamoDB). Complementa o [runbook de deploy](../operacao/deploy-aws-lambda.md).
 
 Além das rotas síncronas compatíveis, o template declara um fluxo assíncrono para documentos maiores ou para absorver picos. Ele **não é ativado localmente nem cria recursos por si só**: os recursos só passam a existir no `sam deploy` explicitamente autorizado.
 
@@ -67,7 +67,7 @@ Além de `GroqSecretName`, crie um segredo exclusivo para assinar callbacks, com
 
 ```bash
 aws secretsmanager create-secret \
-  --name api-ia/prod/webhook-signing \
+  --name omni-transcription-api/prod/webhook-signing \
   --secret-string '{"signing_key":"VALOR_ALEATORIO_DE_ALTA_ENTROPIA"}' \
   --region us-east-1
 ```

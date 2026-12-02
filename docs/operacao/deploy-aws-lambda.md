@@ -1,6 +1,6 @@
 # Runbook de produção — AWS Lambda
 
-Este guia publica a API IA como **imagem de contêiner na AWS Lambda**, exposta por uma HTTP API do API Gateway e gerenciada pelo AWS SAM. Siga as etapas na ordem indicada; o único comando que cria ou altera recursos AWS é `sam deploy`.
+Este guia publica o omni-transcription-api (perfil legado documentos) como **imagem de contêiner na AWS Lambda**, exposta por uma HTTP API do API Gateway e gerenciada pelo AWS SAM. Siga as etapas na ordem indicada; o único comando que cria ou altera recursos AWS é `sam deploy`.
 
 ## 1. O que será publicado
 
@@ -63,7 +63,7 @@ Crie o segredo uma única vez na mesma região que receberá a stack. O valor pr
 
 ```bash
 aws secretsmanager create-secret \
-  --name api-ia/prod/groq \
+  --name omni-transcription-api/prod/groq \
   --secret-string '{"api_key":"SUA_CHAVE_DA_GROQ"}' \
   --region us-east-1
 ```
@@ -78,7 +78,7 @@ Para rotacionar a chave, atualize o segredo e faça novo deploy da stack:
 
 ```bash
 aws secretsmanager put-secret-value \
-  --secret-id api-ia/prod/groq \
+  --secret-id omni-transcription-api/prod/groq \
   --secret-string '{"api_key":"NOVA_CHAVE"}' \
   --region us-east-1
 ```
@@ -100,7 +100,7 @@ Para simular API Gateway + Lambda localmente, crie um arquivo temporário `sam-l
 
 ```json
 {
-  "ApiIaFunction": {
+  "OmniTranscriptionFunction": {
     "APP_RUNTIME": "lambda",
     "UPLOADS_DIR": "/tmp/uploads",
     "MAX_UPLOAD_SIZE_MB": "5",
@@ -151,14 +151,14 @@ Primeiro deploy guiado:
 ```bash
 sam deploy --guided \
   --capabilities CAPABILITY_IAM \
-  --parameter-overrides GroqSecretName=api-ia/prod/groq
+  --parameter-overrides GroqSecretName=omni-transcription-api/prod/groq
 ```
 
 Preencha o assistente com valores equivalentes a:
 
 | Pergunta | Valor recomendado |
 | --- | --- |
-| Stack name | `api-ia-lambda` |
+| Stack name | `omni-transcription-api-lambda` |
 | Região | Região onde está o segredo Groq, por exemplo `us-east-1` |
 | Confirm changes before deploy | `yes` para o primeiro deploy |
 | Allow SAM CLI IAM role creation | `yes` |
@@ -172,7 +172,7 @@ Nos deploys seguintes, após validar o commit desejado:
 sam build --template template.yaml --use-container
 sam deploy \
   --capabilities CAPABILITY_IAM \
-  --parameter-overrides GroqSecretName=api-ia/prod/groq
+  --parameter-overrides GroqSecretName=omni-transcription-api/prod/groq
 ```
 
 ## 7. Validar após o deploy
@@ -181,7 +181,7 @@ Recupere a URL da HTTP API:
 
 ```bash
 API_URL=$(aws cloudformation describe-stacks \
-  --stack-name api-ia-lambda \
+  --stack-name omni-transcription-api-lambda \
   --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" \
   --output text)
 printf '%s\n' "$API_URL"
@@ -208,7 +208,7 @@ Acompanhe logs da função:
 
 ```bash
 aws logs tail "/aws/lambda/$(aws cloudformation describe-stacks \
-  --stack-name api-ia-lambda \
+  --stack-name omni-transcription-api-lambda \
   --query "Stacks[0].Outputs[?OutputKey=='FunctionName'].OutputValue" \
   --output text)" \
   --follow
@@ -245,7 +245,7 @@ Para retornar à versão anterior, use o último commit conhecido como estável 
 git checkout <commit-estavel>
 sam build --template template.yaml --use-container
 sam deploy --capabilities CAPABILITY_IAM \
-  --parameter-overrides GroqSecretName=api-ia/prod/groq
+  --parameter-overrides GroqSecretName=omni-transcription-api/prod/groq
 ```
 
 Se uma atualização CloudFormation estiver em andamento e precisar ser interrompida, use o console CloudFormation ou o procedimento operacional aprovado pela equipe. Não remova manualmente o repositório ECR ou a stack sem avaliar o impacto.

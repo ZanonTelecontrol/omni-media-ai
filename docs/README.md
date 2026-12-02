@@ -1,4 +1,4 @@
-# Documentação técnica — API IA
+# Documentação técnica — omni-transcription-api
 
 Documentação técnica versionada do projeto, disponível para todos os devs. Notas locais de branch ficam em `.docs/branchs/` (fora do git).
 

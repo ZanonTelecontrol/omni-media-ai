@@ -42,6 +42,7 @@ Thumbs.db
 
 # Telecontrol (workspace local)
 .docs/branchs/
+.docs/analises/
 .ai/
 .telecontrol/sync-queue.json
 .cursor/

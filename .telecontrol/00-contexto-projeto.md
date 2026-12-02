@@ -70,7 +70,7 @@ app/            codigo da API (FastAPI, servicos de IA)
 tests/          unit/, integration/, property/
 requirements/   dependencias por perfil (base, production, development, gpu, lambda, llama-cpp)
 scripts/        benchmarks locais
-docs/           documentacao adicional
+docs/           documentacao do projeto (api/, arquitetura/, operacao/)
 template.yaml   infraestrutura AWS SAM
 Dockerfile.lambda  imagem da Lambda
 ```
@@ -80,14 +80,14 @@ Dockerfile.lambda  imagem da Lambda
 - Rotas de imagem passam pelo gate de seguranca NSFW/NSFL antes do processamento. O campo de formulario `usar_safety=false` desliga o gate apenas em testes.
 - Modelos (Hugging Face) sao baixados no primeiro uso. Requer ~16 GB de RAM para rodar tudo local.
 - A imagem Lambda usa Paddle (PP-StructureV3) e nao inclui Tesseract.
-- Documentacao tecnica completa em `doc.md`.
+- Documentacao tecnica completa em `docs/api/documentacao-tecnica.md`.
 
 ## Integracoes Externas
 
 | Servico | Uso | Docs |
 |---------|-----|------|
-| Groq | Interpretacao de texto (`TEXT_BACKEND=groq`) | `doc.md` (secao Configuracao) |
-| Hugging Face | Download de modelos de visao, CLIP e Whisper | `doc.md` (secao Modelos de IA) |
+| Groq | Interpretacao de texto (`TEXT_BACKEND=groq`) | `docs/api/documentacao-tecnica.md` (secao Configuracao) |
+| Hugging Face | Download de modelos de visao, CLIP e Whisper | `docs/api/documentacao-tecnica.md` (secao Modelos de IA) |
 | AWS (Lambda, S3, DynamoDB, SQS, API Gateway) | Deploy | `template.yaml` |
 
 ## Comandos Uteis

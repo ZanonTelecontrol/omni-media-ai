@@ -2,7 +2,7 @@
 
 API REST para análise de imagens, transcrição de áudio e interpretação de texto usando modelos de IA.
 
-> Documentação técnica completa em [doc.md](doc.md) · Documentação interativa em `http://localhost:8000/docs`
+> Documentação técnica completa em [documentacao-tecnica.md](docs/api/documentacao-tecnica.md) · Documentação interativa em `http://localhost:8000/docs`
 
 ---
 
@@ -130,4 +130,4 @@ pip install -r requirements/gpu.txt
 
 - Todas as rotas de imagem passam por um **gate de segurança** automático que bloqueia conteúdo NSFW/NSFL antes de qualquer processamento. Use `usar_safety=false` para desabilitar em testes.
 - Os modelos são baixados automaticamente do Hugging Face no primeiro uso.
-- Documentação técnica detalhada (arquitetura, configurações, testes): [doc.md](doc.md)
+- Documentação técnica detalhada (arquitetura, configurações, testes): [documentacao-tecnica.md](docs/api/documentacao-tecnica.md)

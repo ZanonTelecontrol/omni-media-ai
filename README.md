@@ -73,14 +73,16 @@ Aguarde o startup carregar os modelos. Quando aparecer `Application startup comp
 
 ### Só transcrição de áudio (PT-BR)
 
-Para carregar apenas o Whisper (sem visão, OCR, CLIP, safety e texto), use o perfil `local_audio`:
+O perfil padrão (sem `APP_RUNTIME`) é `local_audio`: carrega apenas o Whisper (sem visão, OCR, CLIP, safety e texto), com uploads em `/tmp/uploads` e limite de 25 MB. Para a stack completa, defina `APP_RUNTIME=local`. Exemplo explícito:
 
 ```bash
-APP_RUNTIME=local_audio WHISPER_MODEL=small \
+APP_RUNTIME=local_audio WHISPER_MODEL=base \
   .venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 Alternativa: `APP_RUNTIME=local ENABLED_SERVICES=transcription` (lista separada por vírgula; nomes desconhecidos são ignorados com aviso). `ENABLED_SERVICES` só vale para `local` e `local_audio`. Veja `.env.example`.
+
+No startup e a cada `UPLOADS_CLEANUP_INTERVAL_SECONDS` (padrão 30 min), a API remove arquivos órfãos em `UPLOADS_DIR` com idade maior que `UPLOADS_CLEANUP_MAX_AGE_SECONDS` (padrão 60 min).
 
 ---
 

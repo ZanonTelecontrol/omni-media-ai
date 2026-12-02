@@ -186,6 +186,44 @@ class TestLifespanLoadsSafetyAndOcrServices:
 
 
 # ---------------------------------------------------------------------------
+# lifespan — perfil local_audio (só transcrição)
+# ---------------------------------------------------------------------------
+
+
+class TestLifespanLocalAudioProfile:
+    @pytest.mark.asyncio
+    async def test_lifespan_carrega_apenas_transcricao(self, monkeypatch, tmp_path: Path):
+        """Com só 'transcription' habilitado, Safety/OCR/Vision não são instanciados."""
+        import app.main as main_module
+
+        monkeypatch.setattr(main_module, "ENABLED_SERVICE_NAMES", frozenset({"transcription"}))
+        monkeypatch.setattr(
+            main_module,
+            "_SERVICE_DEFINITIONS",
+            [("transcription", "transcription_service", "TranscriptionService", "modelo de transcrição")],
+        )
+        monkeypatch.setenv("UPLOADS_DIR", str(tmp_path / "uploads"))
+
+        test_app = FastAPI()
+        mock_transcription_service = MagicMock()
+
+        with patch("app.main.TranscriptionService", return_value=mock_transcription_service), \
+             patch("app.main.SafetyService") as safety_cls, \
+             patch("app.main.OcrService") as ocr_cls, \
+             patch("app.main.VisionService") as vision_cls:
+            async with lifespan(test_app):
+                assert test_app.state.transcription_service is mock_transcription_service
+                assert getattr(test_app.state, "safety_service", None) is None
+                assert getattr(test_app.state, "ocr_service", None) is None
+                assert test_app.state.enabled_service_names == frozenset({"transcription"})
+
+        mock_transcription_service.load_model.assert_called_once()
+        safety_cls.assert_not_called()
+        ocr_cls.assert_not_called()
+        vision_cls.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
 # rotas registradas
 # ---------------------------------------------------------------------------
 

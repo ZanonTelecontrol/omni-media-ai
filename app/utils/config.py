@@ -58,10 +58,10 @@ ENV_ENABLED_SERVICES = "ENABLED_SERVICES"
 
 def get_app_runtime() -> str:
     """Retorna o perfil de execução da aplicação."""
-    runtime = os.getenv("APP_RUNTIME", "local").strip().lower()
+    runtime = os.getenv("APP_RUNTIME", "local_audio").strip().lower()
     if runtime not in VALID_APP_RUNTIMES:
-        logger.warning("APP_RUNTIME inválido (%r), usando perfil local", runtime)
-        return "local"
+        logger.warning("APP_RUNTIME inválido (%r), usando perfil local_audio", runtime)
+        return "local_audio"
     return runtime
 
 
@@ -100,13 +100,19 @@ def _parse_enabled_services_env() -> tuple[str, ...]:
 
 def get_uploads_dir() -> str:
     """Retorna diretório gravável para uploads temporários."""
-    default = "/tmp/uploads" if get_app_runtime() in {"lambda", "lambda_worker"} else "uploads"
+    default = "/tmp/uploads" if get_app_runtime() in {"lambda", "lambda_worker", "local_audio"} else "uploads"
     return os.getenv("UPLOADS_DIR", default).strip() or default
 
 
 def get_max_upload_size_bytes() -> int:
     """Retorna o limite do upload síncrono, adequado ao tipo de execução."""
-    default_mb = 5 if get_app_runtime() in {"lambda", "lambda_worker"} else 100
+    runtime = get_app_runtime()
+    if runtime in {"lambda", "lambda_worker"}:
+        default_mb = 5
+    elif runtime == "local_audio":
+        default_mb = 25
+    else:
+        default_mb = 100
     raw = os.getenv("MAX_UPLOAD_SIZE_MB")
     if raw is None:
         return default_mb * 1024 * 1024
@@ -117,6 +123,40 @@ def get_max_upload_size_bytes() -> int:
         )
         return default_mb * 1024 * 1024
     return value * 1024 * 1024
+
+
+def get_uploads_cleanup_interval_seconds() -> int:
+    """Intervalo entre varreduras de limpeza de uploads (0 desliga a rotina periódica)."""
+    default = 1800  # 30 minutos
+    raw = os.getenv("UPLOADS_CLEANUP_INTERVAL_SECONDS")
+    if raw is None:
+        return default
+    value = _parse_int(raw)
+    if value is None or value < 0:
+        logger.warning(
+            "UPLOADS_CLEANUP_INTERVAL_SECONDS inválido (%r), usando padrão %d",
+            raw,
+            default,
+        )
+        return default
+    return value
+
+
+def get_uploads_cleanup_max_age_seconds() -> int:
+    """Idade mínima (mtime) para um arquivo em uploads ser removido pela limpeza."""
+    default = 3600  # 60 minutos
+    raw = os.getenv("UPLOADS_CLEANUP_MAX_AGE_SECONDS")
+    if raw is None:
+        return default
+    value = _parse_int(raw)
+    if value is None or value < 1:
+        logger.warning(
+            "UPLOADS_CLEANUP_MAX_AGE_SECONDS inválido (%r), usando padrão %d",
+            raw,
+            default,
+        )
+        return default
+    return value
 
 
 ENV_SAFETY_THRESHOLD = "SAFETY_THRESHOLD"

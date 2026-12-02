@@ -11,6 +11,8 @@ from app.utils.config import (
     LOCAL_ENABLED_SERVICES,
     get_app_runtime,
     get_enabled_service_names,
+    get_max_upload_size_bytes,
+    get_uploads_dir,
 )
 
 
@@ -20,8 +22,43 @@ def _clean_env(monkeypatch):
     monkeypatch.delenv("ENABLED_SERVICES", raising=False)
 
 
-def test_default_local_carrega_todos_os_servicos():
+def test_default_sem_app_runtime_usa_local_audio():
+    assert get_app_runtime() == "local_audio"
+    assert get_enabled_service_names() == LOCAL_AUDIO_ENABLED_SERVICES
+
+
+def test_app_runtime_invalido_cai_em_local_audio(monkeypatch):
+    monkeypatch.setenv("APP_RUNTIME", "foo")
+    assert get_app_runtime() == "local_audio"
+
+
+def test_app_runtime_local_carrega_todos_os_servicos(monkeypatch):
+    monkeypatch.setenv("APP_RUNTIME", "local")
     assert get_enabled_service_names() == LOCAL_ENABLED_SERVICES
+
+
+def test_uploads_dir_local_audio_usa_tmp(monkeypatch):
+    monkeypatch.delenv("UPLOADS_DIR", raising=False)
+    monkeypatch.setenv("APP_RUNTIME", "local_audio")
+    assert get_uploads_dir() == "/tmp/uploads"
+
+
+def test_uploads_dir_local_usa_pasta_relativa(monkeypatch):
+    monkeypatch.delenv("UPLOADS_DIR", raising=False)
+    monkeypatch.setenv("APP_RUNTIME", "local")
+    assert get_uploads_dir() == "uploads"
+
+
+def test_max_upload_local_audio_padrao_25mb(monkeypatch):
+    monkeypatch.delenv("MAX_UPLOAD_SIZE_MB", raising=False)
+    monkeypatch.setenv("APP_RUNTIME", "local_audio")
+    assert get_max_upload_size_bytes() == 25 * 1024 * 1024
+
+
+def test_max_upload_local_audio_respeita_env(monkeypatch):
+    monkeypatch.setenv("APP_RUNTIME", "local_audio")
+    monkeypatch.setenv("MAX_UPLOAD_SIZE_MB", "10")
+    assert get_max_upload_size_bytes() == 10 * 1024 * 1024
 
 
 def test_local_audio_carrega_apenas_transcricao(monkeypatch):

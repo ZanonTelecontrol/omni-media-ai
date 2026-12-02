@@ -39,3 +39,9 @@ htmlcov/
 .DS_Store
 Thumbs.db
 .codegraph/
+
+# Telecontrol (workspace local)
+.docs/branchs/
+.ai/
+.telecontrol/sync-queue.json
+.cursor/

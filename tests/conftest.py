@@ -10,9 +10,15 @@ Fixtures compartilhadas para todos os testes da API.
 """
 import importlib
 import importlib.machinery
+import os
 import sys
 import types
 from unittest.mock import MagicMock
+
+# O padrão de produção é `local_audio` (só transcrição). A suíte exercita a
+# stack local completa, então fixamos `local` antes de qualquer import de `app`
+# (app.main lê o perfil em tempo de import). `setdefault` respeita override externo.
+os.environ.setdefault("APP_RUNTIME", "local")
 
 # ---------------------------------------------------------------------------
 # Stub out optional heavy dependencies that are not installed in CI.

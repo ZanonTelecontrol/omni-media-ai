@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+import asyncio
 import logging
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from fastapi.responses import JSONResponse
 from app.routes.health import router as health_router
 from app.utils.config import get_enabled_service_names, get_uploads_dir
 from app.utils.error_handlers import MSG_DOCUMENT_INVALID, MSG_IMAGE_INVALID
+from app.utils.uploads_cleanup import uploads_cleanup_loop
 
 load_dotenv()  # carrega variáveis do .env antes de selecionar o perfil
 
@@ -83,7 +85,20 @@ async def lifespan(app: FastAPI):
         setattr(app.state, state_name, service)
 
     _ensure_uploads_dir()
-    yield
+    stop_cleanup = asyncio.Event()
+    cleanup_task = asyncio.create_task(
+        uploads_cleanup_loop(stop_cleanup),
+        name="uploads-cleanup",
+    )
+    try:
+        yield
+    finally:
+        stop_cleanup.set()
+        cleanup_task.cancel()
+        try:
+            await cleanup_task
+        except asyncio.CancelledError:
+            pass
 
 
 def _ensure_uploads_dir() -> None:

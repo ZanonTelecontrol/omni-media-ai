@@ -1,34 +1,50 @@
 # omni-transcription-api
 
-API REST de transcrição de áudio (PT-BR) e serviços legados de mídia. **Nome anterior:** `omni-media-ai` (ex-`api-ia`). Direção atual: especializar em áudio; análise de imagem via outros endpoints Telecontrol.
+API REST de **transcrição de áudio (PT-BR)**. **Nome anterior:** `omni-media-ai` (ex-`api-ia`).  
+Produção atual (nodeapps): perfil `local_audio` — só Whisper. Rotas de imagem/OCR/visão existem no código para perfil `local` completo e **não** estão ativas no host de produção.
 
-> Documentação técnica em [documentacao-tecnica.md](docs/api/documentacao-tecnica.md) · Swagger local: `http://localhost:8000/docs`  
+> **Integradores:** [Guia de consumo](docs/api/guia-consumo.md) (produção HTTPS)  
+> Documentação técnica: [documentacao-tecnica.md](docs/api/documentacao-tecnica.md) · Índice: [docs/README.md](docs/README.md)  
+> Swagger produção: `https://nodeapps-interno.telecontrol.com.br/docs` (exige token)  
 > Repositório: https://github.com/ZanonTelecontrol/omni-transcription-api
 
 ---
 
-## O que a API faz
+## Produção (áudio) — o que está no ar
+
+Base URL: `https://nodeapps-interno.telecontrol.com.br`
 
 | Rota | O que faz |
 |---|---|
-| `POST /descreverImagem` | Descreve uma imagem ou extrai campos específicos (ex: danos, produtos, cartão) |
-| `POST /extrairTextoImagem` | Lê texto da imagem via OCR e identifica CPF, CNPJ, RG e cartão de crédito |
-| `POST /classificarImagem` | Detecta se um conceito está presente na imagem (ex: "credit card", "damage") |
-| `POST /verificarSeguranca` | Verifica se a imagem tem conteúdo sensível (NSFW/NSFL) |
-| `POST /interpretarTexto` | Recebe um texto e retorna um JSON com as informações extraídas |
-| `POST /transcreverAudio` | Transcreve áudio para texto e extrai CPF/CNPJ/RG do conteúdo |
-| `GET /health` | Status de todos os serviços |
+| `POST /transcreverAudio` | Transcreve áudio PT-BR e extrai CPF/CNPJ/RG do texto |
+| `GET /health` | Status dos serviços do perfil ativo (sem token) |
+
+Detalhes, erros e exemplos curl: [guia de consumo](docs/api/guia-consumo.md).
+
+### Legado multimodal (só com `APP_RUNTIME=local`)
+
+Não disponível no deploy nodeapps atual (`local_audio`):
+
+| Rota | O que faz |
+|---|---|
+| `POST /descreverImagem` | Descreve imagem / extrai campos |
+| `POST /extrairTextoImagem` | OCR + documentos |
+| `POST /classificarImagem` | Classificação (CLIP) |
+| `POST /verificarSeguranca` | Gate NSFW/NSFL |
+| `POST /interpretarTexto` | Interpretação de texto (Groq) |
 
 ---
 
 ## Pré-requisitos
 
 - Python 3.10+
-- Tesseract OCR instalado:
+- Para perfil **completo** (`APP_RUNTIME=local`): Tesseract OCR:
 
 ```bash
 sudo apt install tesseract-ocr tesseract-ocr-por
 ```
+
+No perfil padrão `local_audio` o Tesseract **não** é necessário.
 
 ---
 
@@ -102,51 +118,46 @@ No startup e a cada `UPLOADS_CLEANUP_INTERVAL_SECONDS` (padrão 30 min), a API r
 
 ## Exemplos rápidos
 
-**Descrever uma imagem:**
-```bash
-curl -X POST http://localhost:8000/descreverImagem \
-  -F "image=@foto.jpg"
-```
+**Produção / integradores** — ver [guia de consumo](docs/api/guia-consumo.md).
 
-**Extrair texto e documentos:**
-```bash
-curl -X POST http://localhost:8000/extrairTextoImagem \
-  -F "image=@documento.jpg"
-```
+**Transcrever áudio (local):**
 
-**Verificar se tem cartão de crédito:**
-```bash
-curl -X POST http://localhost:8000/classificarImagem \
-  -F "image=@foto.jpg" \
-  -F 'tasks=["credit card"]'
-```
-
-**Verificar segurança:**
-```bash
-curl -X POST http://localhost:8000/verificarSeguranca \
-  -F "image=@foto.jpg"
-```
-
-**Interpretar texto:**
-```bash
-curl -X POST http://localhost:8000/interpretarTexto \
-  -F "texto=Nome: João Silva, CPF: 123.456.789-00"
-```
-
-**Transcrever áudio:**
-
-Formatos aceitos: `mp3`, `wav`, `ogg`, `m4a`, `flac`, `oga`, `opus` (extensões WhatsApp `.oga`/`.opus` inclusive).
+Formatos aceitos: `mp3`, `wav`, `ogg`, `m4a`, `flac`, `oga`, `opus` (WhatsApp `.oga`/`.opus` inclusive).
 
 ```bash
+curl -sS http://localhost:8000/health
+
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8000/transcreverAudio
+# 401 sem token
+
 curl -X POST http://localhost:8000/transcreverAudio \
   -H "X-API-Key: $TRANSCRIPTION_API_KEY" \
   -F "audio=@gravacao.mp3"
 ```
 
+### Exemplos legado (só `APP_RUNTIME=local`)
+
 ```bash
-curl -sS http://localhost:8000/health
-curl -sS -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8000/transcreverAudio
-# 401 sem token
+curl -X POST http://localhost:8000/descreverImagem \
+  -H "X-API-Key: $TRANSCRIPTION_API_KEY" \
+  -F "image=@foto.jpg"
+
+curl -X POST http://localhost:8000/extrairTextoImagem \
+  -H "X-API-Key: $TRANSCRIPTION_API_KEY" \
+  -F "image=@documento.jpg"
+
+curl -X POST http://localhost:8000/classificarImagem \
+  -H "X-API-Key: $TRANSCRIPTION_API_KEY" \
+  -F "image=@foto.jpg" \
+  -F 'tasks=["credit card"]'
+
+curl -X POST http://localhost:8000/verificarSeguranca \
+  -H "X-API-Key: $TRANSCRIPTION_API_KEY" \
+  -F "image=@foto.jpg"
+
+curl -X POST http://localhost:8000/interpretarTexto \
+  -H "X-API-Key: $TRANSCRIPTION_API_KEY" \
+  -F "texto=Nome: João Silva, CPF: 123.456.789-00"
 ```
 
 ---
@@ -157,6 +168,8 @@ Para rodar todos os serviços localmente: **16 GB de RAM recomendados**.
 
 O modelo de visão (~4 GB) e o Whisper (~1.5 GB) são os mais pesados. O `/interpretarTexto` usa a API do Groq por padrão (sem consumo de RAM local).
 
+Perfil `local_audio` (produção nodeapps): bem mais leve — tipicamente Whisper `base` (~200–300 MB RSS).
+
 Para servidor com GPU, use:
 ```bash
 pip install -r requirements/gpu.txt
@@ -166,6 +179,7 @@ pip install -r requirements/gpu.txt
 
 ## Notas
 
-- Todas as rotas de imagem passam por um **gate de segurança** automático que bloqueia conteúdo NSFW/NSFL antes de qualquer processamento. Use `usar_safety=false` para desabilitar em testes.
+- Em produção nodeapps, use o [guia de consumo](docs/api/guia-consumo.md); não chame rotas de imagem nesse host.
+- Todas as rotas de imagem (perfil `local`) passam por um **gate de segurança** automático que bloqueia conteúdo NSFW/NSFL antes de qualquer processamento. Use `usar_safety=false` para desabilitar em testes.
 - Os modelos são baixados automaticamente do Hugging Face no primeiro uso.
 - Documentação técnica detalhada (arquitetura, configurações, testes): [documentacao-tecnica.md](docs/api/documentacao-tecnica.md)

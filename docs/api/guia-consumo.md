@@ -1,0 +1,192 @@
+# Guia de consumo — omni-transcription-api
+
+Guia enxuto para integradores (Telezap, omni-communicator, telebots, etc.).  
+Foco no que está **em produção** no host nodeapps (`APP_RUNTIME=local_audio`).
+
+Documentação técnica completa: [documentacao-tecnica.md](./documentacao-tecnica.md).  
+Swagger (exige token): https://nodeapps-interno.telecontrol.com.br/docs
+
+---
+
+## Visão geral
+
+| Item | Valor |
+|------|--------|
+| Função | Transcrição de áudio PT-BR (Whisper / faster-whisper) + extração de CPF/CNPJ/RG do texto |
+| Perfil de produção | `local_audio` — só serviço de transcrição |
+| Base URL (produção) | `https://nodeapps-interno.telecontrol.com.br` |
+| Processo atrás do Nginx | PM2 em `127.0.0.1:8000` (não expor a porta 8000 na rede) |
+
+Rotas de imagem/OCR/visão **não** estão ativas neste host. Ver [Fora de escopo neste host](#fora-de-escopo-neste-host).
+
+---
+
+## Autenticação
+
+| Rota | Token |
+|------|--------|
+| `GET /health` | **Não** exige |
+| `POST /transcreverAudio` | Obrigatório |
+| `/docs`, `/openapi.json` | Obrigatório |
+
+Envie a mesma chave configurada em `TRANSCRIPTION_API_KEY` no `.env` do host (nunca no git):
+
+| Header | Exemplo |
+|--------|---------|
+| `X-API-Key` | `X-API-Key: ${TRANSCRIPTION_API_KEY}` |
+| `Authorization` | `Authorization: Bearer ${TRANSCRIPTION_API_KEY}` |
+
+A key fica só no segredo do consumidor (env/CI) e no `.env` do servidor da API.
+
+---
+
+## `GET /health`
+
+Sem autenticação. No perfil `local_audio` a resposta típica é:
+
+```json
+{
+  "status": "ok",
+  "servicos": {
+    "transcricao": "ok"
+  }
+}
+```
+
+- `status`: `ok` ou `degradado`
+- HTTP `200` se todos os serviços habilitados estão ok; `503` se algum estiver indisponível
+
+---
+
+## `POST /transcreverAudio`
+
+Multipart form-data, campo **`audio`** (obrigatório).
+
+### Formatos aceitos
+
+`mp3`, `wav`, `ogg`, `oga`, `opus`, `m4a`, `flac`  
+(extensões comuns de WhatsApp/Telezap: `.ogg`, `.oga`, `.opus`)
+
+### Limite de tamanho
+
+No perfil `local_audio` (produção atual): **~25 MB** (`MAX_UPLOAD_SIZE_MB`, padrão 25).
+
+### Resposta 200
+
+```json
+{
+  "success": true,
+  "texto": "texto transcrito…",
+  "cpf": [],
+  "cnpj": [],
+  "rg": []
+}
+```
+
+Listas podem vir vazias ou com documentos detectados no texto.
+
+### Erros comuns
+
+| HTTP | Situação | Corpo (padrão) |
+|------|----------|----------------|
+| 401 | Token ausente/inválido | `{"success":false,"erro":"Token de API ausente ou inválido."}` |
+| 413 | Arquivo acima do limite | `{"success":false,"erro":"…"}` |
+| 415 | Extensão não suportada | `{"success":false,"erro":"…"}` |
+| 422 | Áudio inválido/corrompido | `{"success":false,"erro":"…"}` |
+| 503 | Modelo/serviço indisponível | `{"success":false,"erro":"…"}` |
+
+Também podem ocorrer `500` (erro interno) e `507` (falha de disco no host).
+
+---
+
+## Exemplos curl
+
+Substitua o caminho do áudio. A key vem de variável de ambiente do **consumidor** — nunca commitada.
+
+```bash
+# Health (sem token)
+curl -sS https://nodeapps-interno.telecontrol.com.br/health; echo
+
+# 401 sem token
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST \
+  https://nodeapps-interno.telecontrol.com.br/transcreverAudio
+
+# Transcrição — produção
+curl -sS -X POST https://nodeapps-interno.telecontrol.com.br/transcreverAudio \
+  -H "X-API-Key: ${TRANSCRIPTION_API_KEY}" \
+  -F "audio=@/caminho/arquivo.ogg"
+```
+
+Notebook com túnel SSH para o host (só localhost):
+
+```bash
+# Túnel (em outro terminal): ssh -N -L 8000:127.0.0.1:8000 nodeapps
+curl -sS http://127.0.0.1:8000/health; echo
+
+curl -sS -X POST http://127.0.0.1:8000/transcreverAudio \
+  -H "X-API-Key: ${TRANSCRIPTION_API_KEY}" \
+  -F "audio=@/caminho/arquivo.ogg"
+```
+
+### Snippet mínimo — Node
+
+```js
+const form = new FormData();
+form.append("audio", new Blob([audioBytes]), "audio.ogg");
+
+const res = await fetch(
+  "https://nodeapps-interno.telecontrol.com.br/transcreverAudio",
+  {
+    method: "POST",
+    headers: { "X-API-Key": process.env.TRANSCRIPTION_API_KEY },
+    body: form,
+  }
+);
+const data = await res.json();
+```
+
+### Snippet mínimo — Python
+
+```python
+import os
+import httpx
+
+with open("/caminho/arquivo.ogg", "rb") as f:
+    r = httpx.post(
+        "https://nodeapps-interno.telecontrol.com.br/transcreverAudio",
+        headers={"X-API-Key": os.environ["TRANSCRIPTION_API_KEY"]},
+        files={"audio": ("arquivo.ogg", f)},
+        timeout=120.0,
+    )
+r.raise_for_status()
+print(r.json())
+```
+
+---
+
+## Notas de operação
+
+- Porta **8000** escuta só em localhost no PM2; o acesso externo é via **Nginx** HTTPS.
+- Cold start do Whisper pode levar dezenas de segundos após restart do processo.
+- Não coloque `TRANSCRIPTION_API_KEY` em README, issues, commits ou logs de cliente.
+
+---
+
+## Fora de escopo neste host
+
+Com `APP_RUNTIME=local_audio` (deploy atual no nodeapps), **não** use:
+
+- `POST /descreverImagem`
+- `POST /extrairTextoImagem`
+- `POST /classificarImagem`
+- `POST /verificarSeguranca`
+- `POST /interpretarTexto`
+
+Essas rotas existem no código para o perfil `APP_RUNTIME=local` (stack multimodal completa) — **não** é o deploy de produção atual deste host.
+
+---
+
+## Swagger
+
+- Produção: https://nodeapps-interno.telecontrol.com.br/docs (header com token)
+- Local: `http://localhost:8000/docs` (mesmo token)

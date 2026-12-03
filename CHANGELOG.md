@@ -7,6 +7,9 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 
 ### Adicionado
 - Guia de consumo para integradores em `docs/api/guia-consumo.md` (produção nodeapps / `local_audio`).
+
+### Alterado
+- Guia de consumo e README: base URL pública com prefixo `/omni-transcription-api` (Nginx strip → `:8000`).
 - Autenticação obrigatória por API token (`TRANSCRIPTION_API_KEY` no `.env` do host): `X-API-Key` ou `Authorization: Bearer` em `/transcreverAudio`, `/docs` e `/openapi.json`. `GET /health` permanece aberto.
 - Contexto do projeto para agentes em `.telecontrol/00-contexto-projeto.md`.
 - Setup do workspace Telecontrol para VS Code nativo (agents, prompt `/setup`, `AGENTS.md`).

@@ -5,19 +5,20 @@ Produção atual (nodeapps): perfil `local_audio` — só Whisper. Rotas de imag
 
 > **Integradores:** [Guia de consumo](docs/api/guia-consumo.md) (produção HTTPS)  
 > Documentação técnica: [documentacao-tecnica.md](docs/api/documentacao-tecnica.md) · Índice: [docs/README.md](docs/README.md)  
-> Swagger produção: `https://nodeapps-interno.telecontrol.com.br/docs` (exige token)  
+> Swagger produção: `https://nodeapps-interno.telecontrol.com.br/omni-transcription-api/docs` (exige token)  
 > Repositório: https://github.com/ZanonTelecontrol/omni-transcription-api
 
 ---
 
 ## Produção (áudio) — o que está no ar
 
-Base URL: `https://nodeapps-interno.telecontrol.com.br`
+Base URL: `https://nodeapps-interno.telecontrol.com.br/omni-transcription-api`  
+(Nginx: `location /omni-transcription-api/` → PM2 `:8000` com strip do prefixo)
 
-| Rota | O que faz |
+| Rota pública | O que faz |
 |---|---|
-| `POST /transcreverAudio` | Transcreve áudio PT-BR e extrai CPF/CNPJ/RG do texto |
-| `GET /health` | Status dos serviços do perfil ativo (sem token) |
+| `POST …/omni-transcription-api/transcreverAudio` | Transcreve áudio PT-BR e extrai CPF/CNPJ/RG do texto |
+| `GET …/omni-transcription-api/health` | Status dos serviços do perfil ativo (sem token) |
 
 Detalhes, erros e exemplos curl: [guia de consumo](docs/api/guia-consumo.md).
 

@@ -10,6 +10,7 @@ Documentação técnica versionada do projeto, disponível para todos os devs. N
 
 ## Documentos
 
+- [Guia de consumo (integradores / produção áudio)](./api/guia-consumo.md)
 - [Documentação técnica da API](./api/documentacao-tecnica.md)
 - [Runbook de produção — AWS Lambda](./operacao/deploy-aws-lambda.md)
 - [Processamento assíncrono de documentos](./arquitetura/pipeline-assincrono-documentos.md)

@@ -4,7 +4,7 @@ Guia enxuto para integradores (Telezap, omni-communicator, telebots, etc.).
 Foco no que está **em produção** no host nodeapps (`APP_RUNTIME=local_audio`).
 
 Documentação técnica completa: [documentacao-tecnica.md](./documentacao-tecnica.md).  
-Swagger (exige token): https://nodeapps-interno.telecontrol.com.br/docs
+Swagger (exige token): https://nodeapps-interno.telecontrol.com.br/omni-transcription-api/docs
 
 ---
 
@@ -14,16 +14,26 @@ Swagger (exige token): https://nodeapps-interno.telecontrol.com.br/docs
 |------|--------|
 | Função | Transcrição de áudio PT-BR (Whisper / faster-whisper) + extração de CPF/CNPJ/RG do texto |
 | Perfil de produção | `local_audio` — só serviço de transcrição |
-| Base URL (produção) | `https://nodeapps-interno.telecontrol.com.br` |
-| Processo atrás do Nginx | PM2 em `127.0.0.1:8000` (não expor a porta 8000 na rede) |
+| Base URL (produção) | `https://nodeapps-interno.telecontrol.com.br/omni-transcription-api` |
+| Processo atrás do Nginx | PM2 em `127.0.0.1:8000`; Nginx faz `location /omni-transcription-api/` → `proxy_pass` com strip do prefixo |
 
 Rotas de imagem/OCR/visão **não** estão ativas neste host. Ver [Fora de escopo neste host](#fora-de-escopo-neste-host).
+
+Paths públicos (sempre com o prefixo):
+
+| Uso | URL |
+|-----|-----|
+| Health | `GET …/omni-transcription-api/health` |
+| Transcrição | `POST …/omni-transcription-api/transcreverAudio` |
+| Swagger | `…/omni-transcription-api/docs` |
+
+Paths na **raiz** do host (`/health`, `/transcreverAudio`, `/docs`) redirecionam (308) para o prefixo — prefira já chamar com `/omni-transcription-api`.
 
 ---
 
 ## Autenticação
 
-| Rota | Token |
+| Rota (após o prefixo) | Token |
 |------|--------|
 | `GET /health` | **Não** exige |
 | `POST /transcreverAudio` | Obrigatório |
@@ -40,7 +50,7 @@ A key fica só no segredo do consumidor (env/CI) e no `.env` do servidor da API.
 
 ---
 
-## `GET /health`
+## `GET …/health`
 
 Sem autenticação. No perfil `local_audio` a resposta típica é:
 
@@ -58,7 +68,7 @@ Sem autenticação. No perfil `local_audio` a resposta típica é:
 
 ---
 
-## `POST /transcreverAudio`
+## `POST …/transcreverAudio`
 
 Multipart form-data, campo **`audio`** (obrigatório).
 
@@ -104,20 +114,22 @@ Também podem ocorrer `500` (erro interno) e `507` (falha de disco no host).
 Substitua o caminho do áudio. A key vem de variável de ambiente do **consumidor** — nunca commitada.
 
 ```bash
+BASE=https://nodeapps-interno.telecontrol.com.br/omni-transcription-api
+
 # Health (sem token)
-curl -sS https://nodeapps-interno.telecontrol.com.br/health; echo
+curl -sS "$BASE/health"; echo
 
 # 401 sem token
 curl -sS -o /dev/null -w '%{http_code}\n' -X POST \
-  https://nodeapps-interno.telecontrol.com.br/transcreverAudio
+  "$BASE/transcreverAudio"
 
 # Transcrição — produção
-curl -sS -X POST https://nodeapps-interno.telecontrol.com.br/transcreverAudio \
+curl -sS -X POST "$BASE/transcreverAudio" \
   -H "X-API-Key: ${TRANSCRIPTION_API_KEY}" \
   -F "audio=@/caminho/arquivo.ogg"
 ```
 
-Notebook com túnel SSH para o host (só localhost):
+Notebook com túnel SSH para o host (só localhost — **sem** prefixo Nginx):
 
 ```bash
 # Túnel (em outro terminal): ssh -N -L 8000:127.0.0.1:8000 nodeapps
@@ -131,17 +143,17 @@ curl -sS -X POST http://127.0.0.1:8000/transcreverAudio \
 ### Snippet mínimo — Node
 
 ```js
+const BASE =
+  "https://nodeapps-interno.telecontrol.com.br/omni-transcription-api";
+
 const form = new FormData();
 form.append("audio", new Blob([audioBytes]), "audio.ogg");
 
-const res = await fetch(
-  "https://nodeapps-interno.telecontrol.com.br/transcreverAudio",
-  {
-    method: "POST",
-    headers: { "X-API-Key": process.env.TRANSCRIPTION_API_KEY },
-    body: form,
-  }
-);
+const res = await fetch(`${BASE}/transcreverAudio`, {
+  method: "POST",
+  headers: { "X-API-Key": process.env.TRANSCRIPTION_API_KEY },
+  body: form,
+});
 const data = await res.json();
 ```
 
@@ -151,9 +163,11 @@ const data = await res.json();
 import os
 import httpx
 
+BASE = "https://nodeapps-interno.telecontrol.com.br/omni-transcription-api"
+
 with open("/caminho/arquivo.ogg", "rb") as f:
     r = httpx.post(
-        "https://nodeapps-interno.telecontrol.com.br/transcreverAudio",
+        f"{BASE}/transcreverAudio",
         headers={"X-API-Key": os.environ["TRANSCRIPTION_API_KEY"]},
         files={"audio": ("arquivo.ogg", f)},
         timeout=120.0,
@@ -166,7 +180,7 @@ print(r.json())
 
 ## Notas de operação
 
-- Porta **8000** escuta só em localhost no PM2; o acesso externo é via **Nginx** HTTPS.
+- Porta **8000** escuta só em localhost no PM2; o acesso externo é via **Nginx** HTTPS com prefixo `/omni-transcription-api/`.
 - Cold start do Whisper pode levar dezenas de segundos após restart do processo.
 - Não coloque `TRANSCRIPTION_API_KEY` em README, issues, commits ou logs de cliente.
 
@@ -188,5 +202,5 @@ Essas rotas existem no código para o perfil `APP_RUNTIME=local` (stack multimod
 
 ## Swagger
 
-- Produção: https://nodeapps-interno.telecontrol.com.br/docs (header com token)
-- Local: `http://localhost:8000/docs` (mesmo token)
+- Produção: https://nodeapps-interno.telecontrol.com.br/omni-transcription-api/docs (header com token)
+- Local / túnel: `http://localhost:8000/docs` (mesmo token; sem prefixo)

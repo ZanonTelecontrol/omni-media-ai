@@ -10,7 +10,7 @@ from app.utils.config import get_max_upload_size_bytes, get_uploads_dir
 logger = logging.getLogger(__name__)
 
 # Extensões aceitas para áudio
-ACCEPTED_EXTENSIONS = {"mp3", "wav", "ogg", "m4a", "flac"}
+ACCEPTED_EXTENSIONS = {"mp3", "wav", "ogg", "m4a", "flac", "oga", "opus"}
 
 # Extensões aceitas para imagem
 ACCEPTED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
@@ -18,6 +18,11 @@ ACCEPTED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
 # ---------------------------------------------------------------------------
 # Validação de áudio
 # ---------------------------------------------------------------------------
+
+def accepted_audio_formats_label() -> str:
+    """Lista ordenada das extensões de áudio aceitas (fonte única para mensagens)."""
+    return ", ".join(sorted(ACCEPTED_EXTENSIONS))
+
 
 def extract_extension(filename: str | None) -> str | None:
     """Extrai a extensão do nome do arquivo em minúsculas."""

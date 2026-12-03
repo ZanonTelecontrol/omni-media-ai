@@ -120,6 +120,9 @@ curl -X POST http://localhost:8000/interpretarTexto \
 ```
 
 **Transcrever áudio:**
+
+Formatos aceitos: `mp3`, `wav`, `ogg`, `m4a`, `flac`, `oga`, `opus` (extensões WhatsApp `.oga`/`.opus` inclusive).
+
 ```bash
 curl -X POST http://localhost:8000/transcreverAudio \
   -F "audio=@gravacao.mp3"

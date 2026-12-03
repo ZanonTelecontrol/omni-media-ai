@@ -6,9 +6,10 @@ Property 1: Validação de extensão é case-insensitive e exaustiva
 Validates: Requirements 1.3, 1.4, 3.2
 
 Para qualquer nome de arquivo com extensão em qualquer combinação de
-maiúsculas/minúsculas pertencente ao conjunto {mp3, wav, ogg, m4a, flac},
-a função validate_extension deve aceitar o arquivo; para qualquer extensão
-fora desse conjunto (incluindo ausência de extensão), deve rejeitar.
+maiúsculas/minúsculas pertencente a ACCEPTED_EXTENSIONS (fonte em
+app.utils.upload_handler), a função validate_extension deve aceitar o
+arquivo; para qualquer extensão fora desse conjunto (incluindo ausência
+de extensão), deve rejeitar.
 """
 
 import pytest
@@ -21,7 +22,7 @@ from app.utils.upload_handler import validate_extension, ACCEPTED_EXTENSIONS
 # Helpers
 # ---------------------------------------------------------------------------
 
-VALID_EXTENSIONS = sorted(ACCEPTED_EXTENSIONS)  # ["flac", "m4a", "mp3", "ogg", "wav"]
+VALID_EXTENSIONS = sorted(ACCEPTED_EXTENSIONS)
 
 
 def _vary_case(ext: str, mask: str) -> str:

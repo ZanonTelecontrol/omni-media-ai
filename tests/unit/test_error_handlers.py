@@ -105,11 +105,15 @@ class TestMessageConstants:
         assert MSG_FIELD_MISSING == "Campo 'audio' ausente ou inválido."
 
     def test_msg_format_invalid(self):
-        # Requirement 3.2
+        # Requirement 3.2 — mensagem deriva de ACCEPTED_EXTENSIONS
+        from app.utils.upload_handler import accepted_audio_formats_label
+
         assert MSG_FORMAT_INVALID == (
             "Formato de arquivo não suportado. "
-            "Formatos aceitos: mp3, wav, ogg, m4a, flac."
+            f"Formatos aceitos: {accepted_audio_formats_label()}."
         )
+        assert "oga" in MSG_FORMAT_INVALID
+        assert "opus" in MSG_FORMAT_INVALID
 
     def test_msg_too_large(self):
         # Requirement 3.3

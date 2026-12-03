@@ -113,6 +113,15 @@ class TestValidateExtension:
         result = validate_extension("track.WAV")
         assert result == "wav"
 
+    def test_oga_extension_accepted(self):
+        assert validate_extension("whatsapp.oga") == "oga"
+
+    def test_opus_extension_accepted(self):
+        assert validate_extension("voice.opus") == "opus"
+
+    def test_oga_uppercase_accepted(self):
+        assert validate_extension("whatsapp.OGA") == "oga"
+
 
 # ---------------------------------------------------------------------------
 # save_temp_file

@@ -66,6 +66,27 @@ def test_invalid_extension_end_to_end(app_client: TestClient) -> None:
     assert body["erro"] == MSG_FORMAT_INVALID
 
 
+def test_oga_extension_not_format_415(
+    app_client: TestClient, mock_service: MagicMock
+) -> None:
+    """
+    Filename .oga não deve retornar 415 de formato (Telezap / WhatsApp).
+    Mock do serviço evita depender de decode real.
+    """
+    mock_service.transcribe.return_value = "ola"
+
+    response = app_client.post(
+        ENDPOINT,
+        files={"audio": ("whatsapp.oga", b"OggSfake", "audio/ogg")},
+    )
+
+    assert response.status_code != 415
+    assert response.status_code == 200
+    body = response.json()
+    assert body["success"] is True
+    assert body["texto"] == "ola"
+
+
 # ---------------------------------------------------------------------------
 # 3. Arquivo muito grande → 413
 # ---------------------------------------------------------------------------

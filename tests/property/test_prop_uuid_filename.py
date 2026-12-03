@@ -19,7 +19,12 @@ from pathlib import Path
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from app.utils.upload_handler import save_temp_file, remove_temp_file, UPLOADS_DIR
+from app.utils.upload_handler import (
+    ACCEPTED_EXTENSIONS,
+    save_temp_file,
+    remove_temp_file,
+)
+from app.utils.config import get_uploads_dir
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -29,8 +34,6 @@ UUID_V4_PATTERN = re.compile(
     r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.[a-z0-9]+$'
 )
 
-ACCEPTED_EXTENSIONS = ["mp3", "wav", "ogg", "m4a", "flac"]
-
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -38,7 +41,7 @@ ACCEPTED_EXTENSIONS = ["mp3", "wav", "ogg", "m4a", "flac"]
 @pytest.fixture(autouse=True)
 def ensure_uploads_dir():
     """Ensure the uploads/ directory exists before each test."""
-    UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
+    Path(get_uploads_dir()).mkdir(parents=True, exist_ok=True)
     yield
 
 
@@ -49,7 +52,7 @@ def ensure_uploads_dir():
 @settings(max_examples=100)
 @given(
     content=st.binary(min_size=0, max_size=100),
-    extension=st.sampled_from(ACCEPTED_EXTENSIONS),
+    extension=st.sampled_from(sorted(ACCEPTED_EXTENSIONS)),
 )
 def test_saved_filename_is_uuid_v4(content: bytes, extension: str) -> None:
     """

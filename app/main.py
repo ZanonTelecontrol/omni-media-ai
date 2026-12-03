@@ -10,11 +10,17 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.routes.health import router as health_router
+from app.utils.api_token import (
+    ApiTokenDocsMiddleware,
+    ensure_api_key_configured,
+    register_api_token_exception_handler,
+)
 from app.utils.config import get_enabled_service_names, get_uploads_dir
 from app.utils.error_handlers import MSG_DOCUMENT_INVALID, MSG_IMAGE_INVALID
 from app.utils.uploads_cleanup import uploads_cleanup_loop
 
 load_dotenv()  # carrega variáveis do .env antes de selecionar o perfil
+ensure_api_key_configured()  # token obrigatório — falha o boot se ausente/vazio
 
 logging.basicConfig(
     level=logging.INFO,
@@ -114,6 +120,9 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url=None,
 )
+
+register_api_token_exception_handler(app)
+app.add_middleware(ApiTokenDocsMiddleware)
 
 app.include_router(health_router, tags=["Sistema"])
 if "transcription" in ENABLED_SERVICE_NAMES:

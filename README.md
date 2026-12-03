@@ -53,14 +53,17 @@ pip install -r requirements/production.txt
 
 **4. Configure o `.env`**
 
-Edite o arquivo `.env` na raiz. O mínimo necessário para rodar:
+Copie `.env.example` para `.env` na raiz do host (o `.env` **não** vai para o git). O mínimo para a API subir:
 
 ```env
-# Chave do Groq para /interpretarTexto (gratuita em console.groq.com)
-GROQ_API_KEY=sua_chave_aqui
+# Obrigatória — sem ela o processo não inicia
+TRANSCRIPTION_API_KEY=gere_com_openssl_rand_hex_32
+
+# Só se for usar /interpretarTexto (perfil local completo)
+# GROQ_API_KEY=sua_chave_aqui
 ```
 
-As demais variáveis já têm valores padrão funcionais.
+Gere a key no servidor, por exemplo: `openssl rand -hex 32`. Demais variáveis têm padrões em `.env.example`.
 
 **5. Suba o servidor**
 ```bash
@@ -69,7 +72,18 @@ As demais variáveis já têm valores padrão funcionais.
 
 Aguarde o startup carregar os modelos. Quando aparecer `Application startup complete`, a API está pronta.
 
-**Swagger UI:** `http://localhost:8000/docs`
+**Swagger UI:** `http://localhost:8000/docs` (exige o mesmo token da API)
+
+### Autenticação (obrigatória)
+
+Todas as rotas de uso exigem token. `GET /health` permanece aberto (sem header).
+
+| Header | Exemplo |
+|--------|---------|
+| `X-API-Key` | `X-API-Key: <TRANSCRIPTION_API_KEY>` |
+| `Authorization` | `Authorization: Bearer <TRANSCRIPTION_API_KEY>` |
+
+A key fica **somente** no `.env` do host. Sem `TRANSCRIPTION_API_KEY` preenchida, a aplicação **não sobe**.
 
 ### Só transcrição de áudio (PT-BR)
 
@@ -125,7 +139,14 @@ Formatos aceitos: `mp3`, `wav`, `ogg`, `m4a`, `flac`, `oga`, `opus` (extensões 
 
 ```bash
 curl -X POST http://localhost:8000/transcreverAudio \
+  -H "X-API-Key: $TRANSCRIPTION_API_KEY" \
   -F "audio=@gravacao.mp3"
+```
+
+```bash
+curl -sS http://localhost:8000/health
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST http://localhost:8000/transcreverAudio
+# 401 sem token
 ```
 
 ---

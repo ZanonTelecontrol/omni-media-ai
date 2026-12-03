@@ -6,6 +6,7 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 ## [Unreleased]
 
 ### Adicionado
+- Autenticação obrigatória por API token (`TRANSCRIPTION_API_KEY` no `.env` do host): `X-API-Key` ou `Authorization: Bearer` em `/transcreverAudio`, `/docs` e `/openapi.json`. `GET /health` permanece aberto.
 - Contexto do projeto para agentes em `.telecontrol/00-contexto-projeto.md`.
 - Setup do workspace Telecontrol para VS Code nativo (agents, prompt `/setup`, `AGENTS.md`).
 - Extensões de áudio `oga` e `opus` em `POST /transcreverAudio` (Telezap / WhatsApp).
@@ -19,3 +20,4 @@ Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/).
 - Índice de documentação em `docs/README.md`. `.docs/` fica restrito a notas locais de branch (`branchs/`, ignorado pelo git).
 
 ### Quebra de compatibilidade (BREAKING)
+- `TRANSCRIPTION_API_KEY` passou a ser obrigatória: a API não inicia sem ela no `.env`; clientes de `/transcreverAudio` e `/docs` precisam enviar o token.

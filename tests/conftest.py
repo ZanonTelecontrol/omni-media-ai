@@ -20,6 +20,12 @@ from unittest.mock import MagicMock
 # (app.main lê o perfil em tempo de import). `setdefault` respeita override externo.
 os.environ.setdefault("APP_RUNTIME", "local")
 
+# Token obrigatório no boot de app.main e nas rotas de transcrição.
+# Valor só de teste — nunca é segredo de produção.
+TEST_API_KEY = "test-transcription-api-key"
+os.environ.setdefault("TRANSCRIPTION_API_KEY", TEST_API_KEY)
+API_KEY_HEADERS = {"X-API-Key": TEST_API_KEY}
+
 # ---------------------------------------------------------------------------
 # Stub out optional heavy dependencies that are not installed in CI.
 # These stubs must be inserted into sys.modules BEFORE any app module is
@@ -83,12 +89,14 @@ def app_client(mock_service: MagicMock) -> TestClient:
     não na coleta do pytest.
     """
     from app.routes import router  # importação diferida intencional
+    from app.utils.api_token import register_api_token_exception_handler
 
     test_app = FastAPI()
+    register_api_token_exception_handler(test_app)
     test_app.include_router(router)
     test_app.state.transcription_service = mock_service
 
-    with TestClient(test_app) as client:
+    with TestClient(test_app, headers=API_KEY_HEADERS) as client:
         yield client
 
 # ---------------------------------------------------------------------------

@@ -1,6 +1,7 @@
-from fastapi import APIRouter, UploadFile, File, Request
+from fastapi import APIRouter, Depends, UploadFile, File, Request
 from fastapi.responses import JSONResponse
 import logging
+from app.utils.api_token import require_api_token
 from app.utils.upload_handler import (
     validate_extension, read_and_validate_size, save_temp_file, remove_temp_file
 )
@@ -12,7 +13,7 @@ from app.utils.error_handlers import (
 from app.utils.document_extractor import extract_documents
 
 logger = logging.getLogger(__name__)
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_api_token)])
 
 
 @router.post("/transcreverAudio")
